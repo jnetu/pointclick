@@ -2273,3 +2273,178 @@ TEST_CASE("testApproachPointNonSolid") {
                             "idle"};
     expectPoint(interactionApproachPoint(room, shelf, session), 130.0F, 300.0F);
 }
+
+// M2-18: picking e ponto de chegada seguem a baseline (D5). Sem baseline, os mesmos números da
+// caracterização da M2-02 (testDepthOrderAndPickingOverlap, testApproachPointNonSolid).
+TEST_CASE("testBaselinePickingAndApproach") {
+    const auto makeObject = [](std::string id, const SDL_FRect bounds,
+                               const SceneObjectType type = SceneObjectType::decoration,
+                               const SDL_FRect footprint = {}) {
+        SceneObject object{};
+        object.bounds = bounds;
+        object.type = type;
+        object.collisionFootprint = footprint;
+        object.id = std::move(id);
+        return object;
+    };
+    const auto rule = [](std::string objectId) {
+        return InteractionRule{.trigger = InteractionTrigger::interact(std::move(objectId))};
+    };
+    const auto picked = [](const Room& room, const SessionState& session,
+                           const RoomInteractions& rules, const SDL_FPoint point) {
+        const SceneObject* object = pickInteractiveObject(room, session, rules, point);
+        return object ? object->id : std::string{};
+    };
+    const auto expectPoint = [](const SDL_FPoint actual, const float x, const float y) {
+        INFO("chegada em " << actual.x << "," << actual.y);
+        REQUIRE((near(actual.x, x) && near(actual.y, y)));
+    };
+
+    SUBCASE("picking: a baseline inverte a ordem do retângulo") {
+        Room room;
+        room.id = "baseline";
+        // tall tem o pé de bounds mais baixo (500), mas a baseline curta o põe atrás (300).
+        SceneObject tall = makeObject("tall", {400.0F, 200.0F, 200.0F, 300.0F});
+        tall.baseline = 100.0F;
+        const SceneObject low = makeObject("low", {450.0F, 300.0F, 200.0F, 150.0F});
+        // Empata com low (380 + 70 = 450) e vem depois no vetor.
+        SceneObject tie = makeObject("tie", {500.0F, 380.0F, 100.0F, 100.0F});
+        tie.baseline = 70.0F;
+        room.scenery = {tall, low, tie};
+        REQUIRE(near(tall.depth(), 300.0F));
+        REQUIRE(near(low.depth(), 450.0F));
+        REQUIRE(near(tie.depth(), 450.0F));
+
+        const RoomInteractions all{{rule("tall"), rule("low"), rule("tie")}};
+        SessionState session;
+        const SDL_FPoint tallAndLow{470.0F, 350.0F};
+        const SDL_FPoint allThree{550.0F, 400.0F};
+        const SDL_FPoint tallOnly{420.0F, 250.0F};
+        REQUIRE(picked(room, session, all, tallAndLow) == "low");
+        REQUIRE(picked(room, session, all, tallOnly) == "tall");
+        // Empate de depth(): vence o último do vetor.
+        REQUIRE(picked(room, session, all, allThree) == "tie");
+        // Sem regra não conta: sem low, tall aparece por baixo.
+        const RoomInteractions withoutLow{{rule("tall"), rule("tie")}};
+        REQUIRE(picked(room, session, withoutLow, tallAndLow) == "tall");
+        // Oculto não conta.
+        session.setObjectVisible(room.id, "tie", false);
+        REQUIRE(picked(room, session, all, allThree) == "low");
+        session.setObjectVisible(room.id, "low", false);
+        REQUIRE(picked(room, session, all, allThree) == "tall");
+
+        // Sem as baselines, a ordem volta a ser a do pé do retângulo.
+        room.scenery[0].baseline.reset();
+        room.scenery[2].baseline.reset();
+        SessionState fresh;
+        REQUIRE(picked(room, fresh, all, tallAndLow) == "tall");
+        REQUIRE(picked(room, fresh, all, allThree) == "tall");
+    }
+
+    SUBCASE("chegada: objeto não sólido pisa na baseline") {
+        Room room;
+        room.id = "approach";
+        room.scenery = {makeObject("lamp", {300.0F, 350.0F, 80.0F, 150.0F},
+                                   SceneObjectType::decoration, {10.0F, 120.0F, 40.0F, 20.0F})};
+        SceneObject& lamp = room.scenery[0];
+        SessionState session;
+        expectPoint(interactionApproachPoint(room, lamp, session), 340.0F, 500.0F);
+        lamp.baseline = 0.0F;
+        expectPoint(interactionApproachPoint(room, lamp, session), 340.0F, 350.0F);
+        lamp.baseline = 60.0F;
+        expectPoint(interactionApproachPoint(room, lamp, session), 340.0F, 410.0F);
+        lamp.baseline = 150.0F; // = bounds.h: igual a não ter baseline
+        expectPoint(interactionApproachPoint(room, lamp, session), 340.0F, 500.0F);
+
+        // set_solid alterna os ramos no mesmo objeto: sólido ignora a baseline.
+        lamp.baseline = 60.0F;
+        session.setObjectSolid(room.id, "lamp", true);
+        expectPoint(interactionApproachPoint(room, lamp, session), 330.0F, 490.0F);
+        session.setObjectSolid(room.id, "lamp", false);
+        expectPoint(interactionApproachPoint(room, lamp, session), 340.0F, 410.0F);
+
+        // A chegada passa por clampDestination: a baseline acima do chão andável (y = 300) desce
+        // para ele, embora o pé de bounds (450) já estivesse no chão.
+        SceneObject banner = makeObject("banner", {200.0F, 250.0F, 60.0F, 200.0F});
+        expectPoint(interactionApproachPoint(room, banner, session), 230.0F, 450.0F);
+        banner.baseline = 20.0F;
+        expectPoint(interactionApproachPoint(room, banner, session), 230.0F, 300.0F);
+    }
+
+    SUBCASE("chegada: objeto sólido continua no centro da base de colisão") {
+        Room room;
+        room.id = "solid";
+        SceneObject desk = makeObject("desk", {700.0F, 380.0F, 200.0F, 160.0F},
+                                      SceneObjectType::solid, {20.0F, 100.0F, 120.0F, 40.0F});
+        desk.baseline = 30.0F;
+        SceneObject crate = makeObject("crate", {1000.0F, 400.0F, 100.0F, 100.0F},
+                                       SceneObjectType::solid);
+        crate.baseline = 20.0F;
+        room.scenery = {desk, crate};
+        SessionState session;
+        expectPoint(interactionApproachPoint(room, desk, session), 780.0F, 520.0F);
+        expectPoint(interactionApproachPoint(room, crate, session), 1050.0F, 500.0F);
+        // Liberado pela sessão, passa a pisar na baseline.
+        session.setObjectSolid(room.id, "desk", false);
+        expectPoint(interactionApproachPoint(room, desk, session), 800.0F, 410.0F);
+    }
+
+    SUBCASE("sem baseline: os números da M2-02 não mudam") {
+        Room room;
+        room.id = "depth";
+        room.scenery = {
+            makeObject("front", {500.0F, 350.0F, 200.0F, 200.0F}),
+            makeObject("back", {400.0F, 300.0F, 200.0F, 200.0F}),
+            makeObject("tie", {550.0F, 400.0F, 100.0F, 150.0F}),
+            makeObject("lamp", {300.0F, 350.0F, 80.0F, 150.0F}, SceneObjectType::decoration,
+                       {10.0F, 120.0F, 40.0F, 20.0F}),
+            makeObject("desk", {700.0F, 380.0F, 200.0F, 160.0F}, SceneObjectType::solid,
+                       {20.0F, 100.0F, 120.0F, 40.0F}),
+            makeObject("crate", {1000.0F, 400.0F, 100.0F, 100.0F}, SceneObjectType::solid),
+            makeObject("shelf", {100.0F, 100.0F, 60.0F, 120.0F})};
+        const RoomInteractions all{{rule("front"), rule("back"), rule("tie")}};
+        const auto expectM202 = [&] {
+            const SessionState session;
+            REQUIRE(picked(room, session, all, {520.0F, 380.0F}) == "front");
+            REQUIRE(picked(room, session, all, {450.0F, 320.0F}) == "back");
+            REQUIRE(picked(room, session, all, {620.0F, 450.0F}) == "tie");
+            expectPoint(interactionApproachPoint(room, room.scenery[3], session), 340.0F, 500.0F);
+            expectPoint(interactionApproachPoint(room, room.scenery[4], session), 780.0F, 520.0F);
+            expectPoint(interactionApproachPoint(room, room.scenery[5], session), 1050.0F, 500.0F);
+            expectPoint(interactionApproachPoint(room, room.scenery[6], session), 130.0F, 300.0F);
+        };
+        expectM202();
+        // baseline = bounds.h em todos é o mesmo que nenhuma.
+        for (SceneObject& object : room.scenery) object.baseline = object.bounds.h;
+        expectM202();
+    }
+
+    SUBCASE("alcance segue o ponto de chegada novo") {
+        // Espelha kMaxInteractionReachPixels (src/game/Interaction.cpp).
+        const float reach = static_cast<float>(Navigation::cellSize) * 3.0F;
+        Room room;
+        room.id = "reach";
+        room.scenery = {makeObject("lamp", {300.0F, 350.0F, 80.0F, 150.0F})};
+        SceneObject& lamp = room.scenery[0];
+        SessionState session;
+        const SDL_FPoint nearOld{340.0F, 500.0F + reach - 0.5F};
+        REQUIRE(isWithinInteractionReach(room, lamp, session, nearOld));
+
+        lamp.baseline = 60.0F; // chegada em (340, 410)
+        REQUIRE(isWithinInteractionReach(room, lamp, session, {340.0F, 410.0F + reach - 0.5F}));
+        REQUIRE(!isWithinInteractionReach(room, lamp, session, {340.0F, 410.0F + reach + 0.5F}));
+        REQUIRE(!isWithinInteractionReach(room, lamp, session, nearOld));
+
+        // Decorativo sobre superfície sólida: vale quando a chegada cai dentro da mesa acolchoada
+        // (560..840 x 392..508); com a baseline acima dela, só a distância ao ponto conta.
+        room.scenery.push_back(
+                makeObject("table", {600.0F, 400.0F, 200.0F, 100.0F}, SceneObjectType::solid));
+        room.scenery.push_back(makeObject("key", {680.0F, 340.0F, 40.0F, 100.0F}));
+        SceneObject& key = room.scenery.back();
+        const SDL_FPoint belowTable{700.0F, 568.0F}; // 60 da mesa acolchoada, 128 de (700, 440)
+        REQUIRE(isWithinInteractionReach(room, key, session, belowTable));
+        key.baseline = 20.0F; // chegada em (700, 360), fora da mesa
+        REQUIRE(!isWithinInteractionReach(room, key, session, belowTable));
+        REQUIRE(isWithinInteractionReach(room, key, session, {700.0F, 360.0F + reach - 0.5F}));
+    }
+}

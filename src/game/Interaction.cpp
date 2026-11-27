@@ -187,8 +187,8 @@ SDL_FPoint interactionApproachPoint(const Room& room,
         const SDL_FRect base = effectiveCollisionFootprint(object);
         return room.clampDestination({base.x + base.w * 0.5F, base.y + base.h});
     }
-    return room.clampDestination({object.bounds.x + object.bounds.w * 0.5F,
-                                  object.bounds.y + object.bounds.h});
+    // Non-solid: where the object stands for depth (D5); without baseline, the foot of bounds.
+    return room.clampDestination({object.bounds.x + object.bounds.w * 0.5F, object.depth()});
 }
 
 bool isWithinInteractionReach(const Room& room,

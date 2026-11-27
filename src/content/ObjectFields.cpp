@@ -41,6 +41,19 @@ constexpr ObjectField kFields[]{
      [](std::ostream& out, const SceneObject& object) {
          writeRect(out, object.collisionFootprint);
      }},
+    // A faixa 0..bounds.h é de Room::validationIssue; aqui só um número finito.
+    {"baseline",
+     [](const std::string& value, SceneObject& object) {
+         float number[1];
+         if (!RoomFieldValues::numbers(value, number)) return false;
+         object.baseline = number[0];
+         return true;
+     },
+     [](std::ostream& out, const SceneObject& object) {
+         out << TextFormat::number(*object.baseline);
+     },
+     // Ausente = bounds.h (D4): salas sem baseline regravam iguais.
+     [](const SceneObject& object) { return !object.baseline; }},
     // Qualquer texto entra; Room::validationIssue recusa ID inválido ou clip ausente.
     {"animation.initial",
      [](const std::string& value, SceneObject& object) {

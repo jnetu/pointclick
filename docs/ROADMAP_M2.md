@@ -1,6 +1,6 @@
 # M2 — Fundo, camadas e hotspots: plano de execução
 
-**Data:** 14/11/2026 · **Origem:** `docs/ROADMAP.md`, seção 5 (M2) · **Estado:** em andamento; F0 e F1 feitas (M2-01 a M2-10), F2 com M2-11 a M2-13 feitas (M2-14 e M2-15 opcionais, decisão depois do marco B), F3 com M2-16 feita, próxima M2-17 ·
+**Data:** 14/11/2026 · **Origem:** `docs/ROADMAP.md`, seção 5 (M2) · **Estado:** em andamento; F0 e F1 feitas (M2-01 a M2-10), F2 com M2-11 a M2-13 feitas (M2-14 e M2-15 opcionais, decisão depois do marco B), F3 com M2-16 e M2-17 feitas, próxima M2-18 ·
 **Tamanho:** 38 micro-tarefas, cerca de 6 a 9 dias de trabalho (S ≤ 1 h, M ≤ meio dia, L ≤ 1 dia).
 
 Este documento fatia o M2 em passos pequenos, cada um com **o que toca**, **quando está pronto** e
@@ -136,7 +136,7 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
 | F0 Preparação | M2-01 a M2-03 | rede de segurança e `ObjectFields` | 3/3 |
 | F1 Fundo pintado | M2-04 a M2-10 | **marco A:** um PNG de fundo aparece no lugar do placeholder | 7/7 |
 | F2 Paralaxe e primeiro plano | M2-11 a M2-15 | **marco B:** camadas em movimento e à frente do player | 3/5 (M2-14 e M2-15 opcionais pendentes) |
-| F3 Profundidade (`baseline`) | M2-16 a M2-19 | player passa atrás de objeto alto | 1/4 |
+| F3 Profundidade (`baseline`) | M2-16 a M2-19 | player passa atrás de objeto alto | 2/4 |
 | F4 Hotspots | M2-20 a M2-25 | áreas invisíveis clicáveis e paredes invisíveis | 0/6 |
 | F5 Ferramentas | M2-26 a M2-28 | editor/`--exec`/`--check` enxergam tudo | 0/3 |
 | F6 Playground | M2-29 a M2-33 | **marco C:** sala `stage` jogável e testada | 0/5 |
@@ -297,10 +297,18 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
   `bounds.h + 0.1`, NaN e ±inf, a prioridade de `bounds` e a troca de ordem de dois objetos
   sobrepostos por `depth()`. Para a M2-17/M2-26: o comando `size` do editor pode deixar `bounds.h`
   menor que a baseline e invalidar a sala.
-- [ ] **M2-17 · S · Arg. não — Chave `baseline` no `.room`.**
+- [x] **M2-17 · S · Arg. não — Chave `baseline` no `.room`.**
   Leitura, gravação só quando definida (arquivos antigos salvam iguais), erro com linha. Se a
   M2-03 foi feita, é uma entrada na tabela do `ObjectFields`; senão, um `if`. **Teste:**
   `testObjectBaselineFiles` (round-trip, valor fora da faixa com `Linha N:`).
+  Feito: uma entrada em `kFields` (`src/content/ObjectFields.cpp`) logo depois de `collision` e
+  antes de `animation.initial` (é a ordem do arquivo gravado); lê um número finito por
+  `RoomFieldValues::numbers`, grava por `TextFormat::number` e é omitida sem valor. A faixa fica
+  com `Room::validationIssue`, e a tradução para a linha da chave já funcionava sem mudança em
+  `RoomFiles`. `testObjectBaselineFiles` cobre round-trip de 0/90/`bounds.h`/12.5 (texto com a
+  chave na posição certa), ausente sem chave no texto, `-0.5`/`bounds.h + 0.5` com a linha da
+  chave, valor ilegível (`abc`, `1,2`, `nan`, `inf`, vazio) e a chave fora de `[object]`;
+  `requireSameRoom` passou a comparar `baseline`. Goldens de `object_fields` sem mudança.
 - [ ] **M2-18 · M · Arg. não — Picking e ponto de chegada concordam com a baseline.**
   `pickInteractiveObject` já usa `depth()`; conferir e provar. `interactionApproachPoint` de objeto
   não sólido passa a usar `depth()` (D5). **Teste (`tests/GameTests.cpp`):** dois objetos

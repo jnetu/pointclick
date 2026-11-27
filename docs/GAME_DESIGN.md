@@ -207,8 +207,9 @@ usam os padrões de `Room.hpp`; a arte do jogador vem de `assets/actors/player.a
 > gravado (M2-04 a M2-07), e as camadas `back` já são desenhadas no lugar do fundo procedural
 > (M2-08), com a arte conferida pelo `--check` (M2-10). A paralaxe está provada em frame (M2-11),
 > as camadas `front` desenham por cima de objetos e player (M2-12) e camada fora da tela não é
-> desenhada (M2-13). `[hotspot]` e `baseline` ainda são recusados até a tarefa
-> correspondente. Quando cada parte ficar pronta, o texto "ainda não" some e o guia vira a referência final (M2-34).
+> desenhada (M2-13). A chave `baseline` do `[object]` já é lida, validada e gravada (M2-17);
+> picking, ponto de chegada e desenho ainda vão usá-la (M2-18, M2-19). `[hotspot]` ainda é
+> recusado até a tarefa correspondente. Quando cada parte ficar pronta, o texto "ainda não" some e o guia vira a referência final (M2-34).
 
 Hoje a sala é cor chapada com guias (`RoomBackdropRenderer`) e objeto sem sprite vira um
 retângulo colorido. O M2 troca isso por arte pintada, sem mudar nenhuma sala antiga.

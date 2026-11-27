@@ -527,6 +527,7 @@ void requireSameRoom(const Room& a, const Room& b) {
         requireSameRect(left.collisionFootprint, right.collisionFootprint);
         REQUIRE(left.initialAnimation == right.initialAnimation);
         REQUIRE(left.animations == right.animations);
+        REQUIRE(left.baseline == right.baseline);
     }
 }
 
@@ -773,6 +774,90 @@ TEST_CASE("testObjectFieldsRoundTripAssets") {
     for (const auto& entry : invalid) {
         INFO(entry.text);
         REQUIRE(errorOf(entry.text) == entry.error);
+    }
+}
+
+// M2-17: `baseline` is one ObjectFields entry. Written only when set (between collision and
+// animation.initial), read back as the same Room; the range error of Room::validationIssue points
+// at the key's line, an unreadable value at its own line.
+TEST_CASE("testObjectBaselineFiles") {
+    const TempDirectory testDirectory("pointclick-object-baseline");
+    const std::filesystem::path& directory = testDirectory.path();
+    const std::string pillar = "[object pillar]\nbounds = 100, 200, 60, 180\n";
+    const auto write = [&](const std::string& name, const std::string& text) {
+        const auto path = directory / name;
+        std::ofstream file(path, std::ios::binary);
+        file << text;
+        return path;
+    };
+    const auto saveAndReload = [&](const Room& room, std::string& text) {
+        std::string error;
+        const auto saved = directory / "saved.room";
+        REQUIRE(RoomFiles::save(saved, room, error, sharedPlayerArt()));
+        const auto file = TextFormat::readFile(saved);
+        REQUIRE(file.text);
+        text = *file.text;
+        auto reloaded = RoomFiles::load(saved, sharedPlayerArt());
+        REQUIRE(reloaded.room);
+        requireSameRoom(room, *reloaded.room);
+        return std::move(*reloaded.room);
+    };
+
+    // 0 (not the same as unset), the middle, bounds.h and a fraction.
+    for (const float value : {0.0F, 90.0F, 180.0F, 12.5F}) {
+        INFO(value);
+        const std::string line = "baseline = " + TextFormat::number(value) + "\n";
+        const auto loaded = RoomFiles::load(
+                write("baseline.room", pillar + line + "animation.idle.file = pillar.png\n"),
+                sharedPlayerArt());
+        REQUIRE(loaded.room);
+        const SceneObject& object = loaded.room->scenery.back();
+        REQUIRE(object.baseline.has_value());
+        REQUIRE(*object.baseline == value);
+        std::string text;
+        const Room reloaded = saveAndReload(*loaded.room, text);
+        REQUIRE(reloaded.scenery.back().baseline == value);
+        const auto at = text.find(line);
+        REQUIRE(at != std::string::npos);
+        REQUIRE(text.find("collision = ") < at);
+        REQUIRE(at < text.find("animation.initial = "));
+    }
+
+    // Unset: no key in the saved text and still unset after reading it again.
+    {
+        const auto loaded = RoomFiles::load(write("plain.room", pillar), sharedPlayerArt());
+        REQUIRE(loaded.room);
+        REQUIRE(!loaded.room->scenery.back().baseline);
+        std::string text;
+        const Room reloaded = saveAndReload(*loaded.room, text);
+        REQUIRE(text.find("baseline") == std::string::npos);
+        REQUIRE(!reloaded.scenery.back().baseline);
+    }
+
+    const auto errorOf = [&](const std::string& value) {
+        // A key after baseline, so the line is neither the header nor the last one.
+        const auto result = RoomFiles::load(
+                write("bad.room", pillar + "baseline = " + value + "\ntype = decoration\n"),
+                sharedPlayerArt());
+        REQUIRE(!result.room);
+        return result.error;
+    };
+    // Out of 0..bounds.h: Room::validationIssue, translated to the key's line.
+    for (const char* value : {"-0.5", "180.5", "-1", "181"}) {
+        INFO(value);
+        REQUIRE(errorOf(value) == "Linha 3: Baseline fora de 0 a altura do objeto: pillar");
+    }
+    // Not one finite number: refused by the reader on its own line.
+    for (const char* value : {"abc", "1,2", "1 2", "nan", "inf", "-inf", ""}) {
+        INFO(value);
+        REQUIRE(errorOf(value) == "Linha 3: Chave ou valor invalido: baseline");
+    }
+    // Outside an [object] block the key means nothing.
+    {
+        const auto result = RoomFiles::load(write("room_key.room", "[room]\nbaseline = 10\n"),
+                                            sharedPlayerArt());
+        REQUIRE(!result.room);
+        REQUIRE(result.error == "Linha 2: Chave ou valor invalido: baseline");
     }
 }
 

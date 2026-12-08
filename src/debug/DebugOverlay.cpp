@@ -61,6 +61,25 @@ void drawRoute(SDL_Renderer* renderer, const Player& player, const SDL_FPoint ca
     SDL_RenderLine(renderer, destX - 7.0F, destY, destX + 7.0F, destY);
     SDL_RenderLine(renderer, destX, destY - 7.0F, destX, destY + 7.0F);
 }
+
+// Each [hotspot] (invisible in the game): its outline and ID, dimmer and marked when hidden. The
+// collision base of a solid one is drawn with the other objects', whatever this view says.
+void drawHotspots(SDL_Renderer* renderer, const Scene& scene, const SDL_FPoint cameraOffset) {
+    for (const SceneObject& object : scene.room().scenery) {
+        if (!object.hotspot) continue;
+        const bool visible = scene.isObjectVisible(object.id);
+        if (visible) {
+            SDL_SetRenderDrawColor(renderer, 96, 220, 230, 255);
+        } else {
+            SDL_SetRenderDrawColor(renderer, 90, 130, 140, 255);
+        }
+        const SDL_FRect bounds{object.bounds.x - cameraOffset.x, object.bounds.y - cameraOffset.y,
+                               object.bounds.w, object.bounds.h};
+        SDL_RenderRect(renderer, &bounds);
+        SDL_RenderDebugTextFormat(renderer, bounds.x, bounds.y - 12, visible ? "%s" : "%s (oculto)",
+                                  object.id.c_str());
+    }
+}
 } // namespace
 
 void DebugOverlay::draw(SDL_Renderer* renderer, const Game& game,
@@ -82,6 +101,8 @@ void DebugOverlay::draw(SDL_Renderer* renderer, const Game& game,
     if (editor.views().diagnostics) {
         DiagnosticsOverlay::draw(renderer, game.scene(), interpolation);
     }
+    // Before the collision bases, so a base that shares an edge with its hotspot stays on top.
+    if (editor.views().hotspots) drawHotspots(renderer, game.scene(), cameraOffset);
     SDL_SetRenderDrawColor(renderer, 255, 231, 116, 255);
     for (const auto& object : game.scene().room().scenery) {
         if (game.scene().isObjectSolid(object)) {
@@ -90,6 +111,8 @@ void DebugOverlay::draw(SDL_Renderer* renderer, const Game& game,
             base.y -= cameraOffset.y;
             SDL_RenderRect(renderer, &base);
         }
+        // A hotspot's ID is drawn by its own view (drawHotspots), never twice.
+        if (object.hotspot) continue;
         if (game.scene().isObjectVisible(object.id)) {
             SDL_RenderDebugText(renderer, object.bounds.x - cameraOffset.x,
                                 object.bounds.y - 12 - cameraOffset.y, object.id.c_str());

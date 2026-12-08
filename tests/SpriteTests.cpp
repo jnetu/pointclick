@@ -409,7 +409,16 @@ TEST_CASE("testGameFrameHasNoDebugDrawing") {
     Renderer renderer;
     REQUIRE(renderer.initialize(window));
     renderer.setSpriteRoot(std::filesystem::path(POINTCLICK_SOURCE_DIR) / "assets/sprites");
-    Game game(RoomPresets::firstRoom());
+    // A solid hotspot too (M2-23): its outline, ID and collision base are debug drawing.
+    Room room = RoomPresets::firstRoom();
+    SceneObject hotspot{};
+    hotspot.bounds = {120.0F, 320.0F, 140.0F, 160.0F};
+    hotspot.type = SceneObjectType::solid;
+    hotspot.collisionFootprint = {0.0F, 110.0F, 140.0F, 50.0F};
+    hotspot.id = "invisible_wall";
+    hotspot.hotspot = true;
+    room.scenery.push_back(hotspot);
+    Game game(room);
     game.onClick({900.0F, 600.0F});
     game.tick(0.05F);
     REQUIRE(game.scene().player().moving());
@@ -427,6 +436,9 @@ TEST_CASE("testGameFrameHasNoDebugDrawing") {
         {9, 12, 19, 255},     // readout panel
         {198, 215, 231, 255}, // readout text
         {160, 175, 190, 255}, // editor hint
+        {96, 220, 230, 255},  // hotspot outline and ID
+        {90, 130, 140, 255},  // hidden hotspot
+        {255, 231, 116, 255}, // object IDs and collision bases in the editor
     };
     for (int y = 0; y < frame->h; ++y) {
         for (int x = 0; x < frame->w; ++x) {

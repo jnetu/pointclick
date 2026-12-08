@@ -34,6 +34,7 @@ constexpr ViewSwitch kViewSwitches[]{
     {"route", &DebugViews::route},
     {"diagnostics", &DebugViews::diagnostics},
     {"hint", &DebugViews::hint},
+    {"hotspots", &DebugViews::hotspots},
 };
 
 // ---- Room editing (definition; never the progress) ----
@@ -364,8 +365,8 @@ constexpr CommandDescriptor kCommands[]{
      objectCommand},
     {"solid", "solid <objeto> <0|1>", "Objeto solido (1) ou decoracao (0) na definicao",
      objectCommand},
-    {"show", "show <visao> <0|1>", "Liga/desliga uma visao de debug: route, diagnostics, hint",
-     showCommand},
+    {"show", "show <visao> <0|1>",
+     "Liga/desliga uma visao de debug: route, diagnostics, hint, hotspots", showCommand},
     {"save", "save <nome>.room", "Grava a sala editada na pasta das salas", fileCommand},
     {"load", "load <nome>.room [spawn]", "Carrega sala, .rules e .dlg do disco, no spawn",
      fileCommand},
@@ -387,6 +388,20 @@ constexpr CommandDescriptor kCommands[]{
     {"state", "state", "Lista flags, itens, objetos alterados e escolhas de dialogo", stateCommand},
     {"help", "help [comando]", "Lista os comandos, ou o uso de um", helpCommand},
 };
+
+// The `show` description is fixed text (the catalog is constexpr); a new view without its name
+// there does not compile. The "Use:" message is built from kViewSwitches at run time.
+consteval bool showDescriptionListsEveryView() {
+    for (const CommandDescriptor& command : kCommands) {
+        if (command.name != "show") continue;
+        for (const ViewSwitch& view : kViewSwitches) {
+            if (command.description.find(view.name) == std::string_view::npos) return false;
+        }
+        return true;
+    }
+    return false;
+}
+static_assert(showDescriptionListsEveryView(), "add the new view to the description of `show`");
 } // namespace
 
 bool CommandContext::usage() const {

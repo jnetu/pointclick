@@ -19,6 +19,7 @@ struct DebugViews {
     bool route = true;       // route and destination cross, while the editor is active
     bool diagnostics = true; // technical readout, while the editor is active
     bool hint = true;        // how to open the editor, while it is closed
+    bool hotspots = true;    // outline and ID of each [hotspot], while the editor is active
 };
 
 // One command line run against the game: ok = the command did what it says; output is what

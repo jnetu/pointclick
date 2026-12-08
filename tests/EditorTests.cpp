@@ -1045,6 +1045,122 @@ bool surfaceContainsColor(SDL_Surface* surface, const SDL_Color target, const in
     return false;
 }
 
+// M2-23: `show hotspots <0|1>` outlines each [hotspot] with its ID (dimmer and "(oculto)" when
+// hidden) while the editor is active; nothing with the editor closed. The ID is drawn only by this
+// view, never again by the label of the objects, and the collision base of a solid hotspot stays
+// whatever the view says.
+TEST_CASE("testHotspotView") {
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+    SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software");
+    REQUIRE(SDL_Init(SDL_INIT_VIDEO));
+    SDL_Window* window = SDL_CreateWindow("Hotspot view test", 1280, 720, SDL_WINDOW_HIDDEN);
+    REQUIRE(window);
+    Renderer renderer;
+    REQUIRE(renderer.initialize(window));
+    Room room = RoomPresets::firstRoom();
+    SceneObject window_{};
+    window_.bounds = {120.0F, 320.0F, 140.0F, 90.0F};
+    window_.id = "window";
+    window_.hotspot = true;
+    SceneObject wall{};
+    wall.bounds = {300.0F, 450.0F, 60.0F, 150.0F};
+    wall.type = SceneObjectType::solid;
+    wall.collisionFootprint = {0.0F, 100.0F, 60.0F, 50.0F};
+    wall.id = "wall";
+    wall.hotspot = true;
+    room.scenery.push_back(window_);
+    room.scenery.push_back(wall);
+    REQUIRE(room.validationError().empty());
+    Game game(room);
+    DebugEditor editor;
+    const DebugOverlay overlay(editor);
+    renderer.addOverlay(&overlay);
+
+    const SDL_Color shown{96, 220, 230, 255};
+    const SDL_Color hidden{90, 130, 140, 255};
+    const SDL_Color label{255, 231, 116, 255}; // object IDs and collision bases
+    const auto sameColor = [](const SDL_Color a, const SDL_Color b) {
+        return a.r == b.r && a.g == b.g && a.b == b.b;
+    };
+    SDL_Surface* frame = nullptr;
+    const auto render = [&] {
+        if (frame) SDL_DestroySurface(frame);
+        renderer.render(game, 1.0F);
+        frame = SDL_RenderReadPixels(SDL_GetRenderer(window), nullptr);
+        REQUIRE(frame);
+    };
+    const auto at = [&](const float x, const float y) {
+        SDL_Color color{};
+        REQUIRE(SDL_ReadSurfacePixel(frame, static_cast<int>(x), static_cast<int>(y), &color.r,
+                                     &color.g, &color.b, &color.a));
+        return color;
+    };
+    const auto regionHas = [&](const SDL_FRect area, const SDL_Color target) {
+        for (int y = static_cast<int>(area.y); y < static_cast<int>(area.y + area.h); ++y) {
+            for (int x = static_cast<int>(area.x); x < static_cast<int>(area.x + area.w); ++x) {
+                if (sameColor(at(static_cast<float>(x), static_cast<float>(y)), target)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+    // Left edge of the outline, label row above the window, the wall's collision base.
+    const SDL_FPoint windowEdge{window_.bounds.x, window_.bounds.y + window_.bounds.h * 0.5F};
+    const SDL_FRect windowLabel{window_.bounds.x, window_.bounds.y - 12.0F, window_.bounds.w,
+                                10.0F};
+    const SDL_FRect base = wall.worldCollisionFootprint();
+    // The top edge: the left and bottom ones are also the hotspot's outline.
+    const SDL_FPoint baseEdge{base.x + base.w * 0.5F, base.y};
+    const SDL_FPoint sharedEdge{base.x, base.y + base.h * 0.5F};
+
+    // Editor closed: no outline, no ID, no base.
+    render();
+    REQUIRE(!sameColor(at(windowEdge.x, windowEdge.y), shown));
+    REQUIRE(!regionHas(windowLabel, shown));
+    REQUIRE(!sameColor(at(baseEdge.x, baseEdge.y), label));
+
+    // Active: outline and ID in the hotspot color, and no object label over the same ID.
+    editor.onTextInput("DEBUG", game);
+    REQUIRE(editor.active());
+    // On by default; `help show` lists it.
+    REQUIRE(editor.views().hotspots);
+    command(editor, game, "help show");
+    REQUIRE(editor.status().find("hotspots") != std::string::npos);
+    render();
+    REQUIRE(sameColor(at(windowEdge.x, windowEdge.y), shown));
+    REQUIRE(regionHas(windowLabel, shown));
+    REQUIRE(!regionHas(windowLabel, label));
+    REQUIRE(sameColor(at(baseEdge.x, baseEdge.y), label));
+    // Where the base and the outline share an edge, the base is drawn on top.
+    REQUIRE(sameColor(at(sharedEdge.x, sharedEdge.y), label));
+
+    // Off: no outline and no ID; the collision base of the solid hotspot stays.
+    command(editor, game, "show hotspots 0");
+    REQUIRE((!editor.views().hotspots && editor.status() == "hotspots: oculto"));
+    render();
+    REQUIRE(!sameColor(at(windowEdge.x, windowEdge.y), shown));
+    REQUIRE(!regionHas(windowLabel, shown));
+    REQUIRE(!regionHas(windowLabel, label));
+    REQUIRE(sameColor(at(baseEdge.x, baseEdge.y), label));
+
+    // Hidden (session): the dimmer color, on the outline and on the "(oculto)" ID.
+    command(editor, game, "show hotspots 1");
+    REQUIRE((editor.views().hotspots && editor.status() == "hotspots: visivel"));
+    game.changeSession([&](SessionState& session) {
+        session.setObjectVisible(game.scene().room().id, "window", false);
+    });
+    render();
+    REQUIRE(sameColor(at(windowEdge.x, windowEdge.y), hidden));
+    REQUIRE(regionHas(windowLabel, hidden));
+    REQUIRE(!regionHas(windowLabel, shown));
+
+    SDL_DestroySurface(frame);
+    renderer.shutdown();
+    SDL_DestroyWindow(window);
+    SDL_Quit();
+}
+
 TEST_CASE("testDebugRendering") {
     SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
     SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software");
@@ -1086,9 +1202,10 @@ TEST_CASE("testDebugRendering") {
     command(editor, game, "show diagnostics 0");
     REQUIRE(!frameHas(readoutColor));
     command(editor, game, "show grade 1");
-    REQUIRE(editor.status() == "Use: show route|diagnostics|hint 0/1");
+    REQUIRE(editor.status() == "Use: show route|diagnostics|hint|hotspots 0/1");
     command(editor, game, "show route 2");
-    REQUIRE((editor.status() == "Use: show route|diagnostics|hint 0/1" && !editor.views().route));
+    REQUIRE((editor.status() == "Use: show route|diagnostics|hint|hotspots 0/1"
+             && !editor.views().route));
     command(editor, game, "show hint 0");
     REQUIRE((editor.onToolAction(ToolAction::close, game) && !editor.active()));
     REQUIRE((!frameHas(hintColor) && !frameHas(routeColor) && !frameHas(readoutColor)));
@@ -2750,7 +2867,7 @@ TEST_CASE("testObjectVisibilityCommands") {
     REQUIRE(run("hideobj").output == "Use: hideobj <sala.objeto|objeto>");
     REQUIRE(run("showobj a b").output == "Use: showobj <sala.objeto|objeto>");
     // `show` is still the debug views: an object name there is a usage error.
-    REQUIRE(run("show red_box 0").output == "Use: show route|diagnostics|hint 0/1");
+    REQUIRE(run("show red_box 0").output == "Use: show route|diagnostics|hint|hotspots 0/1");
 
     CommandConsole withoutLibrary;
     REQUIRE(withoutLibrary.execute("hideobj gallery.plant", game).output

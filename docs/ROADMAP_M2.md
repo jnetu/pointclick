@@ -1,6 +1,6 @@
 # M2 — Fundo, camadas e hotspots: plano de execução
 
-**Data:** 14/11/2026 · **Origem:** `docs/ROADMAP.md`, seção 5 (M2) · **Estado:** em andamento; F0 e F1 feitas (M2-01 a M2-10), F2 com M2-11 a M2-13 feitas (M2-14 e M2-15 opcionais, decisão depois do marco B), F3 feita (M2-16 a M2-19), F4 com M2-20 a M2-22 feitas, próxima M2-23 ·
+**Data:** 14/11/2026 · **Origem:** `docs/ROADMAP.md`, seção 5 (M2) · **Estado:** em andamento; F0 e F1 feitas (M2-01 a M2-10), F2 com M2-11 a M2-13 feitas (M2-14 e M2-15 opcionais, decisão depois do marco B), F3 feita (M2-16 a M2-19), F4 com M2-20 a M2-23 feitas, próxima M2-24 ·
 **Tamanho:** 38 micro-tarefas, cerca de 6 a 9 dias de trabalho (S ≤ 1 h, M ≤ meio dia, L ≤ 1 dia).
 
 Este documento fatia o M2 em passos pequenos, cada um com **o que toca**, **quando está pronto** e
@@ -137,7 +137,7 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
 | F1 Fundo pintado | M2-04 a M2-10 | **marco A:** um PNG de fundo aparece no lugar do placeholder | 7/7 |
 | F2 Paralaxe e primeiro plano | M2-11 a M2-15 | **marco B:** camadas em movimento e à frente do player | 3/5 (M2-14 e M2-15 opcionais pendentes) |
 | F3 Profundidade (`baseline`) | M2-16 a M2-19 | player passa atrás de objeto alto | 4/4 |
-| F4 Hotspots | M2-20 a M2-25 | áreas invisíveis clicáveis e paredes invisíveis | 3/6 |
+| F4 Hotspots | M2-20 a M2-25 | áreas invisíveis clicáveis e paredes invisíveis | 4/6 |
 | F5 Ferramentas | M2-26 a M2-28 | editor/`--exec`/`--check` enxergam tudo | 0/3 |
 | F6 Playground | M2-29 a M2-33 | **marco C:** sala `stage` jogável e testada | 0/5 |
 | F7 Documentação e fechamento | M2-34 a M2-38 | docs, fuzz, verificação completa | 0/5 |
@@ -386,12 +386,26 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
   alcance da parede (`isWithinInteractionReach`), `set_solid` 0/1, `use_item` com e sem o item,
   `hide_object` tirando do picking e do `use_item`, hotspot sólido oculto liberando o chão, as três
   ações de animação recusadas no `setInteractions` e o `playObjectAnimation` direto.
-- [ ] **M2-23 · M · Arg. não — `show hotspots` no editor.**
+- [x] **M2-23 · M · Arg. não — `show hotspots` no editor.**
   `DebugViews` ganha `hotspots`; uma entrada em `kViewSwitches` (`show hotspots 0|1`) e o desenho
   (contorno + ID, e a cor diferente para oculto) em `src/debug/DebugOverlay.cpp`, **nunca** em
   `graphics/`. Sem o editor ativo e na build de loja, nada é desenhado. **Teste:**
   `testHotspotView` em `tests/EditorTests.cpp` (`help`, valores, quadro com e sem a visão) e
   `testGameFrameHasNoDebugDrawing` com um hotspot na sala.
+  Feito: `DebugViews::hotspots` (ligada por padrão, como as outras) e `drawHotspots` em
+  `DebugOverlay.cpp`: contorno e ID em ciano (`96, 220, 230`); oculto em tom apagado
+  (`90, 130, 140`) com `(oculto)`. O laço que já desenhava a base de colisão e o ID de todo objeto
+  deixou de rotular o hotspot (o ID sai só da visão, nunca duas vezes) e continua desenhando a base
+  do hotspot sólido com a visão ligada ou não. A visão desenha antes das bases, para a base que
+  divide borda com o contorno ficar por cima. A descrição do `show` continua texto fixo (o
+  catálogo é `constexpr`), agora travada por um `static_assert` que exige o nome de toda entrada de
+  `kViewSwitches` nela; o `Use: show ...` já saía da tabela (os três asserts antigos passaram a
+  `route|diagnostics|hint|hotspots`). `testHotspotView` cobre editor fechado, padrão ligado,
+  `help show`, contorno e ID com a visão ligada e sem o rótulo amarelo por cima, `show hotspots 0`
+  mantendo a base, borda compartilhada e hotspot oculto. `testGameFrameHasNoDebugDrawing` ganhou
+  um hotspot sólido e as cores da visão (e a do rótulo/base) na lista proibida. Mutações conferidas:
+  rótulo duplicado falha o teste; descrição sem `hotspots` não compila. Build `store` 13/13, sem
+  símbolo nem texto da visão no binário.
 - [ ] **M2-24 · S · Arg. sim — `--check` sem regra órfã.**
   Aviso `aviso:` quando um hotspot não tem **nenhuma** regra na sala (pronto para o designer
   esquecer o `.rules`); o objeto comum sem regra continua sem aviso. **Toca:**

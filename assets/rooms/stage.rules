@@ -1,0 +1,12 @@
+# Playground stage: a janela e so pintura (hotspot), o pilar e um objeto com sprite.
+
+# Acima da area caminhavel: o player anda ate o ponto alcancavel mais proximo e fala.
+[interact window]
+say "Uma janela pintada na parede de tijolos."
+
+[interact pillar]
+say "Um pilar de pedra. Dá para passar por trás dele."
+
+# A cerca e uma parede invisivel: qualquer item usado nela cai nesta curinga do objeto.
+[use_item * invisible_wall]
+say "A cerca não deixa passar nada."

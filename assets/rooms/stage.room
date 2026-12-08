@@ -1,0 +1,79 @@
+# Playground: sala pintada (M2). Quatro camadas com paralaxe, um pilar que o player contorna por
+# tras (baseline) e dois hotspots sobre a arte do chao. Entre por --room stage west|east.
+# A arte vem de scripts/make_playground_art.py (1 pixel do PNG = 4 unidades da sala): mudou um
+# numero aqui (posicao da janela, da cerca, do pilar, tamanho das camadas)? Mude o script junto.
+[room]
+id = stage
+room.width = 2560
+room.wall_y = 280
+room.walkable_y = 300
+room.vanishing_x = 1280
+room.ray_spacing = 160
+perspective.far_y = 300
+perspective.near_y = 720
+perspective.far_scale = 0.55
+perspective.near_scale = 1.65
+player.start_x = 160
+player.start_y = 450
+player.width = 48
+player.height = 80
+player.far_speed = 110
+player.near_speed = 330
+collision.padding_x = 40
+collision.padding_y = 8
+
+[spawn west]
+feet = 160,450
+facing = right
+
+[spawn east]
+feet = 2400,450
+facing = left
+
+# Camadas na ordem de desenho. O ceu e as colinas sao mais estreitos que a sala e andam menos
+# que a camera; cada um tem exatamente a largura minima (ou mais) para cobrir a tela no fim.
+[layer sky]
+plane = back
+image.file = cenario/stage_sky.png
+position = 0, 0
+size = 1600, 720
+scroll_factor = 0.2, 0
+
+[layer hills]
+plane = back
+image.file = cenario/stage_hills.png
+position = 0, 0
+size = 1920, 720
+scroll_factor = 0.5, 0
+
+# O chao (do tamanho da sala, anda com o mundo): parede de tijolos com a janela, cerca e regua.
+[layer ground]
+plane = back
+image.file = cenario/stage_ground.png
+position = 0, 0
+
+# Primeiro plano: arbustos por cima do player, mais rapidos que o chao.
+[layer foliage]
+plane = front
+image.file = cenario/stage_foliage.png
+position = 0, 0
+scroll_factor = 1.3, 1
+
+# Solido so na base (y 516 a 536 da sala): o player contorna a base e passa atras do fuste
+# (pes acima de 240 + 296 = 536) ou na frente dele (pes abaixo).
+[object pillar]
+bounds = 900,240,96,300
+baseline = 296
+type = solid
+collision = 0,276,96,20
+sprite.file = cenario/stage_pillar.png
+
+# Areas invisiveis sobre a arte pintada no `ground`.
+[hotspot window]
+bounds = 400,60,160,120
+
+# A cerca pintada: parede invisivel, sem regra propria (a curinga de item em stage.rules responde).
+[hotspot invisible_wall]
+bounds = 1500,300,64,200
+type = solid
+collision = 0,0,64,200

@@ -1,0 +1,89 @@
+# PointClick: coordenadas logicas; cores RGBA; retangulos x,y,w,h
+[room]
+id = stage
+player.far_speed = 110
+player.near_speed = 330
+player.width = 48
+player.height = 80
+player.start_x = 160
+player.start_y = 450
+perspective.far_scale = 0.55
+perspective.near_scale = 1.65
+perspective.far_y = 300
+perspective.near_y = 720
+room.width = 2560
+room.height = 720
+room.wall_y = 280
+room.walkable_y = 300
+room.vanishing_x = 1280
+collision.padding_x = 40
+collision.padding_y = 8
+room.ray_spacing = 160
+wall.color = 171, 62, 67, 255
+floor.color = 42, 102, 175, 255
+wall.trim_color = 109, 39, 48, 255
+floor.guide_color = 68, 124, 190, 255
+player.color = 245, 194, 102, 255
+player.outline_color = 255, 239, 205, 255
+floor.lines = 0.18, 0.38, 0.62, 0.85
+
+[spawn west]
+feet = 160, 450
+facing = right
+
+[spawn east]
+feet = 2400, 450
+facing = left
+
+[layer sky]
+image.file = cenario/stage_sky.png
+size = 1600, 720
+scroll_factor = 0.2, 0
+
+[layer hills]
+image.file = cenario/stage_hills.png
+size = 1920, 720
+scroll_factor = 0.5, 0
+
+[layer ground]
+image.file = cenario/stage_ground.png
+
+[layer foliage]
+plane = front
+image.file = cenario/stage_foliage.png
+scroll_factor = 1.3, 1
+
+[object pillar]
+bounds = 900, 240, 96, 300
+color = 180, 180, 180, 255
+type = solid
+collision = 0, 276, 96, 20
+baseline = 296
+animation.initial = idle
+animation.idle.file = cenario/stage_pillar.png
+animation.idle.frame_width = 0
+animation.idle.frame_height = 0
+animation.idle.frames = 1
+animation.idle.columns = 0
+animation.idle.first_frame = 0
+animation.idle.margin_x = 0
+animation.idle.margin_y = 0
+animation.idle.spacing_x = 0
+animation.idle.spacing_y = 0
+animation.idle.fps = 8
+animation.idle.loop = 1
+animation.idle.pixelated = 1
+animation.idle.display_width = 0
+animation.idle.display_height = 0
+animation.idle.offset_x = 0
+animation.idle.offset_y = 0
+
+[hotspot window]
+bounds = 400, 60, 160, 120
+type = decoration
+collision = 0, 0, 0, 0
+
+[hotspot invisible_wall]
+bounds = 1500, 300, 64, 200
+type = solid
+collision = 0, 0, 64, 200

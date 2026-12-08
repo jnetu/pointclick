@@ -257,15 +257,25 @@ if(BUILD_TESTING)
                         --room gallery nenhum --exec state)
         set_tests_properties(pointclick_exec_room_unknown_spawn PROPERTIES WILL_FAIL TRUE)
         # M2-28: `layers` headless on a room with [layer] (no PNG is opened). Exit 0, and a second
-        # run for the text: the three layers in file order, then the next command. The case on
-        # the `stage` room comes with it (M2-30).
+        # run for the text: the three layers in file order, then the next command. A literal dot
+        # in these regexes is `\\.`: CMake turns `\.` into `.`, which matches any character.
         set(POINTCLICK_EXEC_LAYERS_ARGS
                 --rooms ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/exec_layers/rooms
                 --exec layers --exec state)
         add_test(NAME pointclick_exec_layers COMMAND pointclick ${POINTCLICK_EXEC_LAYERS_ARGS})
         add_test(NAME pointclick_exec_layers_report COMMAND pointclick ${POINTCLICK_EXEC_LAYERS_ARGS})
         set_tests_properties(pointclick_exec_layers_report PROPERTIES PASS_REGULAR_EXPRESSION
-                "camadas: 3\nground: back[^\n]*\nsky: back, fator 0\.5,0[^\n]*\nfoliage: front[^\n]*\n> state")
+                "camadas: 3\nground: back[^\n]*\nsky: back, fator 0\\.5,0[^\n]*\nfoliage: front[^\n]*\n> state")
+        # M2-30: the same on the shipped `stage` room, entered at its west spawn: the four
+        # layers in file order with plane and factor, then the next command.
+        set(POINTCLICK_EXEC_STAGE_LAYERS_ARGS --rooms ${CMAKE_CURRENT_SOURCE_DIR}/assets/rooms
+                --room stage west --exec layers --exec state)
+        add_test(NAME pointclick_exec_stage_layers
+                COMMAND pointclick ${POINTCLICK_EXEC_STAGE_LAYERS_ARGS})
+        add_test(NAME pointclick_exec_stage_layers_report
+                COMMAND pointclick ${POINTCLICK_EXEC_STAGE_LAYERS_ARGS})
+        set_tests_properties(pointclick_exec_stage_layers_report PROPERTIES PASS_REGULAR_EXPRESSION
+                "camadas: 4\nsky: back, fator 0\\.2,0[^\n]*\nhills: back, fator 0\\.5,0[^\n]*\nground: back, fator 1,1[^\n]*\nfoliage: front, fator 1\\.3,1[^\n]*\n> state")
         add_test(NAME pointclick_exec_failure
                 COMMAND pointclick --rooms ${CMAKE_CURRENT_SOURCE_DIR}/assets/rooms
                         --exec "use brass_key red_box")

@@ -1,6 +1,6 @@
 # M2 — Fundo, camadas e hotspots: plano de execução
 
-**Data:** 14/11/2026 · **Origem:** `docs/ROADMAP.md`, seção 5 (M2) · **Estado:** em andamento; F0 e F1 feitas (M2-01 a M2-10), F2 com M2-11 a M2-13 feitas (M2-14 e M2-15 opcionais, decisão depois do marco B), F3 feita (M2-16 a M2-19), F4 feita (M2-20 a M2-25), F5 feita (M2-26 a M2-28; o caso do `--exec` na `stage` entra com a M2-30), F6 com M2-29 feita, próxima M2-30 ·
+**Data:** 14/11/2026 · **Origem:** `docs/ROADMAP.md`, seção 5 (M2) · **Estado:** em andamento; F0 e F1 feitas (M2-01 a M2-10), F2 com M2-11 a M2-13 feitas (M2-14 e M2-15 opcionais, decisão depois do marco B), F3 feita (M2-16 a M2-19), F4 feita (M2-20 a M2-25), F5 feita (M2-26 a M2-28), F6 com M2-29 e M2-30 feitas, próxima M2-31 ·
 **Tamanho:** 38 micro-tarefas, cerca de 6 a 9 dias de trabalho (S ≤ 1 h, M ≤ meio dia, L ≤ 1 dia).
 
 Este documento fatia o M2 em passos pequenos, cada um com **o que toca**, **quando está pronto** e
@@ -139,7 +139,7 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
 | F3 Profundidade (`baseline`) | M2-16 a M2-19 | player passa atrás de objeto alto | 4/4 |
 | F4 Hotspots | M2-20 a M2-25 | áreas invisíveis clicáveis e paredes invisíveis | 6/6 |
 | F5 Ferramentas | M2-26 a M2-28 | editor/`--exec`/`--check` enxergam tudo | 3/3 |
-| F6 Playground | M2-29 a M2-33 | **marco C:** sala `stage` jogável e testada | 1/5 |
+| F6 Playground | M2-29 a M2-33 | **marco C:** sala `stage` jogável e testada | 2/5 |
 | F7 Documentação e fechamento | M2-34 a M2-38 | docs, fuzz, verificação completa | 0/5 |
 
 ---
@@ -502,7 +502,8 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
   dentro de `if(POINTCLICK_ENABLE_TOOLS)` e no padrão dos outros: `pointclick_exec_layers` (sai com
   0) e `pointclick_exec_layers_report` (regex com as três camadas em ordem seguidas de `> state`;
   conferido que outra ordem não casa). Build `store` 15/15, sem nenhum teste de `--exec`.
-  **Fica para a M2-30:** o par `pointclick_exec_*` contra `assets/rooms --room stage`.
+  **Fica para a M2-30:** o par `pointclick_exec_*` contra `assets/rooms --room stage` (feito lá,
+  junto com a correção do `0\.5` deste regex, que casava com qualquer caractere).
 
 ### F6 — Playground e percurso (marco C)
 
@@ -558,7 +559,7 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
   começando com `.`) não são copiados: o `.DS_Store` que o Finder grava em `assets/` ia para o
   pacote `store`. Os que a primeira versão já tinha copiado saíram (3 por pasta de build), e um
   oculto feito na própria cópia fica, sem aviso; mais três mutações conferidas no teste.
-- [ ] **M2-30 · M · Arg. não — Sala `stage` e suas regras.**
+- [x] **M2-30 · M · Arg. não — Sala `stage` e suas regras.**
   `assets/rooms/stage.room` (2560×720, `[spawn west]`/`[spawn east]`, camadas `sky`, `hills`,
   `ground`, `foliage`; objeto `pillar` com `baseline`; hotspots `window` e `invisible_wall` sólido)
   e `stage.rules` (`window` → `say`, `pillar` → `say`, `[use_item * invisible_wall]` curinga se
@@ -585,6 +586,41 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
   os 4 de baixo são transparentes). Arbustos da folhagem em x 224 a 416, 992 a 1184 e 1760 a 1952
   (unidades da camada; na tela, x − 1,3 × câmera), de y 544 a 720. Mudou um número? Mude o script
   e a sala juntos.
+  Feito em 08/12/2026, sem mudar nenhum número da tabela (nem o script, nem
+  `assets/sprites/README.md`). Parâmetros de sala, perspectiva e player copiados da `wide`, com
+  `room.wall_y = 280` (o horizonte pintado) e `room.walkable_y = 300` (os pés ficam 20 abaixo do
+  começo do chão, como na `wide`); sem `wall.*`/`floor.*`, que só o fundo procedural usa.
+  **Decisões:** (1) **Pilar sólido só na base**: `type = solid`, `collision = 0,276,96,20` (y 516
+  a 536 da sala; com o `collision.padding` de 40 × 8, o chão fecha de x 860 a 1036 e de y 508 a
+  544). O player contorna a base e passa atrás do fuste: andando de `west` até x 1300 em y 450 a
+  rota cruza x 860 a 1036 sempre em y 450 (pés acima de 536, atrás), e um clique em 948, 580 para
+  na frente (abaixo). Decoração deixaria o player atravessar a base e ficar "dentro" do pilar; sólido
+  inteiro (y 240 a 536) não deixaria ficar atrás. Clicar no pilar leva sempre à frente dele
+  (944, 592: o ponto de chegada de objeto sólido é o centro da base, e o mais perto fora da colisão
+  é embaixo), e todo clique dentro de `bounds` escolhe o pilar; para a M2-31 ficar atrás, o player
+  tem de ser parado no meio da travessia (ou o teste confere a profundidade durante ela).
+  (2) **Spawns** `west` em 160, 450 olhando para a direita e `east` em 2400, 450 olhando para a
+  esquerda, como na `wide`: dentro do chão, longe das colisões (pilar x 860 a 1036, cerca x 1460 a
+  1604) e fora dos arbustos (y ≥ 544). (3) **Janela acima do chão**: o hotspot é decoração sem
+  `baseline`, então o ponto de chegada é o pé dele (480, 180), preso ao chão: o player anda até
+  480, 300 e o `say` sai (conferido num caso temporário com o `WalkthroughDriver`, retirado depois).
+  A cerca desvia a rota por baixo (y 528, fora do 300 a 508 que ela fecha). `stage.rules`:
+  `[interact window]`, `[interact pillar]` e `[use_item * invisible_wall]` (a curinga de item no
+  objeto responde com qualquer item; conferido com `brass_key`).
+  **Testes:** `pointclick_exec_stage_layers` (sai com 0) e `pointclick_exec_stage_layers_report`
+  (`camadas: 4`, as quatro linhas em ordem com plano e fator, depois `> state`). No regex do CMake
+  o ponto literal é `\\.`: o `\.` da M2-28 chegava ao CTest como `.` e casava com qualquer
+  caractere (no `CTestTestfile.cmake` gerado agora aparece `0\.5`). Mutações conferidas num
+  projeto CTest à parte com os dois regex: `sky`/`hills` trocadas na sala, `0x2` no lugar de `0.2`
+  e `1x3` no lugar de `1.3` não casam; o regex antigo da M2-28 aceitava `0x5` e o corrigido não.
+  Golden `tests/fixtures/object_fields/stage.room` gerado e lido (pilar com `baseline = 296`, a
+  base de colisão e o sprite como clip `idle`; os dois hotspots); nenhum outro golden mudou.
+  `testRoomsWithoutLayersSaveUnchanged` não precisou de caso novo: ele pula a `stage`, e o golden
+  acima já cobre a sala real (texto gravado igual e `requireSameRoom`, que compara as camadas).
+  `--check`: 8 salas, 0 aviso. Quadros `--screenshot` de `west` e `east` conferidos pela régua:
+  em `west` a marca *k* do céu e do chão está em x = 128·*k*; em `east` (câmera 1280) a marca em
+  x = 0 é a 2 no céu (deslocado 256) e a 10 no chão (1280); janela, pilar, cerca (x 220 na tela
+  em `east`) e arbustos onde a tabela diz. `ctest` 27/27 na `debug` e 16/16 na `store`.
 - [ ] **M2-31 · M · Arg. sim — Percurso jogado da `stage`.**
   `testWalkthroughStage` em `tests/WalkthroughTests.cpp` com o `WalkthroughDriver`: clicar no
   hotspot (`clickObject`), conferir o `say`; andar de um lado ao outro com a parede invisível no

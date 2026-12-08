@@ -26,7 +26,8 @@ void SceneRenderer::draw(SDL_Renderer* renderer, SpriteLibrary& sprites,
     items.clear();
     items.reserve(scenery.size() + 1);
     for (std::size_t i = 0; i < scenery.size(); ++i) {
-        if (!scene.isObjectVisible(scenery[i].id)) continue;
+        // A hotspot is never drawn (D2): it stays out of the depth sort and the playback lookup.
+        if (scenery[i].hotspot || !scene.isObjectVisible(scenery[i].id)) continue;
         items.push_back({scenery[i].depth(), static_cast<int>(i)});
     }
     items.push_back({feet.y, -1});

@@ -11,6 +11,8 @@ void EntityRenderer::drawObject(SDL_Renderer* renderer, SpriteLibrary& sprites,
                                 const AnimationPlayback* playback,
                                 const SDL_FPoint cameraOffset,
                                 const float interpolation) {
+    // Invisible clickable area (D2): no clip and no placeholder, whoever calls.
+    if (object.hotspot) return;
     if (playback) {
         const SpriteClip* clip = findAnimation(object.animations, playback->name());
         if (!clip) return;

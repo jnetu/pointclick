@@ -677,6 +677,106 @@ TEST_CASE("testBaselineDrawOrderPixels") {
     SDL_Quit();
 }
 
+// M2-21 (D2): a hotspot draws nothing, neither the placeholder nor its outline. The frame with
+// hotspots (one of them solid and deep enough to be sorted over the player) is the same, pixel for
+// pixel, as the frame without them; the same objects as plain objects do change it.
+TEST_CASE("testHotspotDrawsNothing") {
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+    SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software");
+    REQUIRE(SDL_Init(SDL_INIT_VIDEO));
+    SDL_Window* window = SDL_CreateWindow("Hotspot test", 1280, 720, SDL_WINDOW_HIDDEN);
+    REQUIRE(window);
+    Renderer renderer;
+    REQUIRE(renderer.initialize(window));
+    renderer.setSpriteRoot(std::filesystem::path(POINTCLICK_SOURCE_DIR) / "assets/sprites");
+
+    Room plain;
+    plain.id = "hotspots";
+    plain.playerAnimations = sharedPlayerArt();
+    plain.playerStart = {660.0F, 380.0F};
+    Room withHotspots = plain;
+    withHotspots.scenery = {
+        {{300.0F, 100.0F, 200.0F, 150.0F},
+         {250, 0, 250, 255},
+         SceneObjectType::decoration,
+         {},
+         "window",
+         {},
+         "idle"},
+        // Over the player and deeper than the feet (depth 450 > 380): drawn, it would cover them.
+        {{600.0F, 250.0F, 120.0F, 200.0F},
+         {0, 250, 250, 255},
+         SceneObjectType::solid,
+         {0.0F, 150.0F, 120.0F, 50.0F},
+         "invisible_wall",
+         {},
+         "idle",
+         200.0F},
+    };
+    for (SceneObject& object : withHotspots.scenery) object.hotspot = true;
+    REQUIRE(withHotspots.validationError().empty());
+
+    const auto frameOf = [&](const Room& room) {
+        const Game game(room);
+        renderer.render(game, 1.0F);
+        SDL_Surface* frame = SDL_RenderReadPixels(SDL_GetRenderer(window), nullptr);
+        REQUIRE((frame && frame->w == 1280 && frame->h == 720));
+        return frame;
+    };
+    const auto differingPixels = [](SDL_Surface* a, SDL_Surface* b) {
+        int count = 0;
+        for (int y = 0; y < a->h; ++y) {
+            for (int x = 0; x < a->w; ++x) {
+                const SDL_Color left = pixel(a, x, y);
+                const SDL_Color right = pixel(b, x, y);
+                if (left.r != right.r || left.g != right.g || left.b != right.b) ++count;
+            }
+        }
+        return count;
+    };
+    SDL_Surface* reference = frameOf(plain);
+    SDL_Surface* hotspots = frameOf(withHotspots);
+    CHECK(differingPixels(reference, hotspots) == 0);
+    // The same rectangles as objects are drawn: the comparison above can see them.
+    Room asObjects = withHotspots;
+    for (SceneObject& object : asObjects.scenery) object.hotspot = false;
+    SDL_Surface* objects = frameOf(asObjects);
+    CHECK(differingPixels(reference, objects) > 0);
+    expectColor(pixel(objects, 400, 175), 250, 0, 250);
+    SDL_DestroySurface(objects);
+    SDL_DestroySurface(hotspots);
+    SDL_DestroySurface(reference);
+
+    // A direct call draws nothing either, the guard in EntityRenderer::drawObject.
+    {
+        SDL_Renderer* target = SDL_GetRenderer(window);
+        SpriteLibrary sprites;
+        sprites.initialize(target);
+        SDL_SetRenderDrawColor(target, 12, 34, 56, 255);
+        REQUIRE(SDL_RenderClear(target));
+        for (const SceneObject& object : withHotspots.scenery) {
+            EntityRenderer::drawObject(target, sprites, object, nullptr, {0.0F, 0.0F}, 1.0F);
+        }
+        SDL_Surface* frame = SDL_RenderReadPixels(target, nullptr);
+        REQUIRE(frame);
+        for (const SceneObject& object : withHotspots.scenery) {
+            INFO(object.id);
+            // Inside, and on the outline the placeholder draws.
+            expectColor(pixel(frame, static_cast<int>(object.bounds.x + object.bounds.w * 0.5F),
+                              static_cast<int>(object.bounds.y + object.bounds.h * 0.5F)),
+                        12, 34, 56);
+            expectColor(pixel(frame, static_cast<int>(object.bounds.x),
+                              static_cast<int>(object.bounds.y)),
+                        12, 34, 56);
+        }
+        SDL_DestroySurface(frame);
+    }
+
+    renderer.shutdown();
+    SDL_DestroyWindow(window);
+    SDL_Quit();
+}
+
 // M2-09 (D8): frames of a room with painted layers, drawn headless from a sheet written by
 // writeSheetPng (each layer cuts one 4x4 frame, so it is one flat colour). The room without
 // layers is testBackdropPixelsWithoutLayers (M2-02), unchanged; missing layer art is in

@@ -209,8 +209,8 @@ usam os padrões de `Room.hpp`; a arte do jogador vem de `assets/actors/player.a
 > as camadas `front` desenham por cima de objetos e player (M2-12) e camada fora da tela não é
 > desenhada (M2-13). A chave `baseline` do `[object]` já é lida, validada e gravada (M2-17)
 > e manda no picking e no ponto de chegada (M2-18), e o desenho ordena por ela (M2-19). O bloco
-> `[hotspot]` já é lido, validado e gravado (M2-20); ainda não: o hotspot ainda desenha o
-> retângulo cinza (some na M2-21) e o comportamento de jogo é provado na M2-22. Quando cada parte ficar pronta, o texto "ainda não" some e o guia vira a referência final (M2-34).
+> `[hotspot]` já é lido, validado e gravado (M2-20) e não desenha nada (M2-21); ainda não: o
+> comportamento de jogo é provado na M2-22. Quando cada parte ficar pronta, o texto "ainda não" some e o guia vira a referência final (M2-34).
 
 Hoje a sala é cor chapada com guias (`RoomBackdropRenderer`) e objeto sem sprite vira um
 retângulo colorido. O M2 troca isso por arte pintada, sem mudar nenhuma sala antiga.

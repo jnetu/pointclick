@@ -1,6 +1,6 @@
 # M2 — Fundo, camadas e hotspots: plano de execução
 
-**Data:** 14/11/2026 · **Origem:** `docs/ROADMAP.md`, seção 5 (M2) · **Estado:** em andamento; F0 e F1 feitas (M2-01 a M2-10), F2 com M2-11 a M2-13 feitas (M2-14 e M2-15 opcionais, decisão depois do marco B), F3 feita (M2-16 a M2-19), F4 com M2-20 feita, próxima M2-21 ·
+**Data:** 14/11/2026 · **Origem:** `docs/ROADMAP.md`, seção 5 (M2) · **Estado:** em andamento; F0 e F1 feitas (M2-01 a M2-10), F2 com M2-11 a M2-13 feitas (M2-14 e M2-15 opcionais, decisão depois do marco B), F3 feita (M2-16 a M2-19), F4 com M2-20 e M2-21 feitas, próxima M2-22 ·
 **Tamanho:** 38 micro-tarefas, cerca de 6 a 9 dias de trabalho (S ≤ 1 h, M ≤ meio dia, L ≤ 1 dia).
 
 Este documento fatia o M2 em passos pequenos, cada um com **o que toca**, **quando está pronto** e
@@ -137,7 +137,7 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
 | F1 Fundo pintado | M2-04 a M2-10 | **marco A:** um PNG de fundo aparece no lugar do placeholder | 7/7 |
 | F2 Paralaxe e primeiro plano | M2-11 a M2-15 | **marco B:** camadas em movimento e à frente do player | 3/5 (M2-14 e M2-15 opcionais pendentes) |
 | F3 Profundidade (`baseline`) | M2-16 a M2-19 | player passa atrás de objeto alto | 4/4 |
-| F4 Hotspots | M2-20 a M2-25 | áreas invisíveis clicáveis e paredes invisíveis | 1/6 |
+| F4 Hotspots | M2-20 a M2-25 | áreas invisíveis clicáveis e paredes invisíveis | 2/6 |
 | F5 Ferramentas | M2-26 a M2-28 | editor/`--exec`/`--check` enxergam tudo | 0/3 |
 | F6 Playground | M2-29 a M2-33 | **marco C:** sala `stage` jogável e testada | 0/5 |
 | F7 Documentação e fechamento | M2-34 a M2-38 | docs, fuzz, verificação completa | 0/5 |
@@ -353,12 +353,20 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
   hotspot com clips (`"Hotspot nao tem animacao: <id>"`, linha do cabeçalho), o que impede o `save`
   de gravá-lo. `ObjectFields::write` pula as chaves de arte num hotspot: o bloco salvo tem
   `bounds`, `type`, `collision` e, se definida, `baseline`. A cor de um hotspot é a padrão do
-  loader e não vai para o arquivo. `requireSameRoom` passou a comparar `hotspot`. Até a M2-21 o
-  hotspot ainda desenha o placeholder cinza.
-- [ ] **M2-21 · S · Arg. não — Render ignora hotspot.**
+  loader e não vai para o arquivo. `requireSameRoom` passou a comparar `hotspot`. O placeholder cinza
+  que o hotspot ainda desenhava sumiu na M2-21.
+- [x] **M2-21 · S · Arg. não — Render ignora hotspot.**
   `SceneRenderer`/`EntityRenderer::drawObject`: hotspot não entra na lista de desenho. **Teste:**
   `testHotspotDrawsNothing` (frame: nenhum pixel do placeholder, nem contorno, em cima do hotspot).
   **Pronto quando:** `testGameFrameHasNoDebugDrawing` continua passando.
+  Feito em duas guardas: `SceneRenderer` pula o hotspot antes de montar a lista (não entra na
+  ordenação por `depth()` nem consulta `objectAnimation`) e `EntityRenderer::drawObject` volta
+  cedo para `object.hotspot`, protegendo uma chamada direta. `testHotspotDrawsNothing`
+  (`tests/SpriteTests.cpp`) compara o frame inteiro de uma sala com dois hotspots (uma janela e uma
+  parede sólida com baseline mais funda que os pés do player, que o cobriria) com o da sala vazia:
+  zero pixels diferentes; os mesmos retângulos como objetos mudam o frame (o teste os enxerga); e a
+  chamada direta de `drawObject` não pinta nem o miolo nem o contorno. Mutações conferidas: sem a
+  guarda do `EntityRenderer` falha a chamada direta; sem as duas falha também o frame.
 - [ ] **M2-22 · M · Arg. sim — Comportamento de jogo do hotspot.**
   `Scene::pick`, `walk_to`, `show_object`/`hide_object`, `set_solid`, regras e `[use_item item
   hotspot]` funcionam; hotspot `solid` bloqueia a rota; oculto não é escolhido. **Teste

@@ -1,0 +1,8 @@
+# M2-28: sala sem camadas, para o `layers` depois do `goto plain`.
+[room]
+id = plain
+player.idle.file = player.png
+player.left.file = player.png
+player.right.file = player.png
+player.up.file = player.png
+player.down.file = player.png

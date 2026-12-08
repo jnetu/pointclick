@@ -1,0 +1,33 @@
+# M2-28: --exec com camadas, sem janela. O --exec nao abre PNG, entao a pasta nao tem sprites/
+# (nem actors/: os clips do player ficam aqui). A ordem das camadas e a ordem do arquivo, que e
+# a ordem de desenho; o comando `layers` a lista assim. O caso na sala `stage` vem na M2-30.
+[room]
+id = first
+room.width = 2560
+player.idle.file = player.png
+player.left.file = player.png
+player.right.file = player.png
+player.up.file = player.png
+player.down.file = player.png
+
+# Fundo do tamanho da sala: sem size.
+[layer ground]
+image.file = ground.png
+
+# Paralaxe: anda metade da camera no eixo x e fica parada no y.
+[layer sky]
+image.file = sky.png
+position = 100, 50
+size = 1000, 600
+scroll_factor = 0.5, 0
+
+# Primeiro plano: por cima do player.
+[layer foliage]
+plane = front
+image.file = foliage.png
+position = 300, 500
+size = 200, 100
+
+[spawn east]
+feet = 2400, 600
+facing = left

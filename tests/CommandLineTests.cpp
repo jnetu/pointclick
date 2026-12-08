@@ -319,6 +319,43 @@ TEST_CASE("testExecUsesBrassKeyOnShippedRedBox") {
     REQUIRE(run.lines == expected);
 }
 
+// M2-28: `layers` runs headless (--exec never opens a PNG, so the fixture has none) and prints
+// one line per layer, in file order, before the next command; after `goto` it lists the room in
+// play. The `stage` room case joins in M2-30.
+TEST_CASE("testExecListsLayers") {
+    const auto rooms = std::filesystem::path(POINTCLICK_SOURCE_DIR)
+                       / "tests/fixtures/exec_layers/rooms";
+    const ExecRun run = exec(rooms, {line("layers"), line("state"), line("goto plain"),
+                                     line("layers"), line("goto first east"), line("layers sky")});
+    REQUIRE(run.exitCode == 1); // the last command is a usage error, on purpose
+    const std::vector<std::string> expected{
+        "sala: first",
+        "> layers",
+        "camadas: 3",
+        "ground: back, fator 1,1, 2560x720 (sala) em 0,0",
+        "sky: back, fator 0.5,0, 1000x600 em 100,50",
+        "foliage: front, fator 1,1, 200x100 em 300,500",
+        "> state",
+        "sala: first",
+        "flags: -",
+        "itens: -",
+        "objetos: -",
+        "escolhas: -",
+        "> goto plain",
+        "Indo para plain",
+        "sala: plain",
+        "> layers",
+        "Sala sem camadas",
+        "> goto first east",
+        "Indo para first em east",
+        "sala: first em east",
+        "> layers sky",
+        "erro: Use: layers",
+        "6 comando(s), 1 falha(s)",
+    };
+    REQUIRE(run.lines == expected);
+}
+
 // Every command runs even after a failure; any failure makes the exit code 1.
 TEST_CASE("testExecReportsFailures") {
     const ExecRun run = exec(shippedRooms(), {line("use brass_key red_box"), line("nope"),

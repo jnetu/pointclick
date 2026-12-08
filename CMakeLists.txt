@@ -256,6 +256,16 @@ if(BUILD_TESTING)
                 COMMAND pointclick --rooms ${CMAKE_CURRENT_SOURCE_DIR}/assets/rooms
                         --room gallery nenhum --exec state)
         set_tests_properties(pointclick_exec_room_unknown_spawn PROPERTIES WILL_FAIL TRUE)
+        # M2-28: `layers` headless on a room with [layer] (no PNG is opened). Exit 0, and a second
+        # run for the text: the three layers in file order, then the next command. The case on
+        # the `stage` room comes with it (M2-30).
+        set(POINTCLICK_EXEC_LAYERS_ARGS
+                --rooms ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/exec_layers/rooms
+                --exec layers --exec state)
+        add_test(NAME pointclick_exec_layers COMMAND pointclick ${POINTCLICK_EXEC_LAYERS_ARGS})
+        add_test(NAME pointclick_exec_layers_report COMMAND pointclick ${POINTCLICK_EXEC_LAYERS_ARGS})
+        set_tests_properties(pointclick_exec_layers_report PROPERTIES PASS_REGULAR_EXPRESSION
+                "camadas: 3\nground: back[^\n]*\nsky: back, fator 0\.5,0[^\n]*\nfoliage: front[^\n]*\n> state")
         add_test(NAME pointclick_exec_failure
                 COMMAND pointclick --rooms ${CMAKE_CURRENT_SOURCE_DIR}/assets/rooms
                         --exec "use brass_key red_box")

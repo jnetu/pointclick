@@ -1,6 +1,6 @@
 # M2 — Fundo, camadas e hotspots: plano de execução
 
-**Data:** 14/11/2026 · **Origem:** `docs/ROADMAP.md`, seção 5 (M2) · **Estado:** em andamento; F0 e F1 feitas (M2-01 a M2-10), F2 com M2-11 a M2-13 feitas (M2-14 e M2-15 opcionais, decisão depois do marco B), F3 feita (M2-16 a M2-19), F4 feita (M2-20 a M2-25), F5 com M2-26 e M2-27 feitas, próxima M2-28 (o caso na `stage` depende da M2-30) ·
+**Data:** 14/11/2026 · **Origem:** `docs/ROADMAP.md`, seção 5 (M2) · **Estado:** em andamento; F0 e F1 feitas (M2-01 a M2-10), F2 com M2-11 a M2-13 feitas (M2-14 e M2-15 opcionais, decisão depois do marco B), F3 feita (M2-16 a M2-19), F4 feita (M2-20 a M2-25), F5 feita (M2-26 a M2-28; o caso do `--exec` na `stage` entra com a M2-30), próxima M2-29 ·
 **Tamanho:** 38 micro-tarefas, cerca de 6 a 9 dias de trabalho (S ≤ 1 h, M ≤ meio dia, L ≤ 1 dia).
 
 Este documento fatia o M2 em passos pequenos, cada um com **o que toca**, **quando está pronto** e
@@ -138,7 +138,7 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
 | F2 Paralaxe e primeiro plano | M2-11 a M2-15 | **marco B:** camadas em movimento e à frente do player | 3/5 (M2-14 e M2-15 opcionais pendentes) |
 | F3 Profundidade (`baseline`) | M2-16 a M2-19 | player passa atrás de objeto alto | 4/4 |
 | F4 Hotspots | M2-20 a M2-25 | áreas invisíveis clicáveis e paredes invisíveis | 6/6 |
-| F5 Ferramentas | M2-26 a M2-28 | editor/`--exec`/`--check` enxergam tudo | 2/3 |
+| F5 Ferramentas | M2-26 a M2-28 | editor/`--exec`/`--check` enxergam tudo | 3/3 |
 | F6 Playground | M2-29 a M2-33 | **marco C:** sala `stage` jogável e testada | 0/5 |
 | F7 Documentação e fechamento | M2-34 a M2-38 | docs, fuzz, verificação completa | 0/5 |
 
@@ -487,10 +487,22 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
   ele falha. E `testGameFrameHasNoDebugDrawing` não tinha camada na sala: ganhou uma faixa
   `front` sem PNG (o quadriculado prova que ela foi desenhada) longe dos pontos amostrados; só
   `front`, porque uma `back` trocaria a parede procedural que o teste confere (D8).
-- [ ] **M2-28 · S · Arg. sim — `--exec` com camadas.**
+- [x] **M2-28 · S · Arg. sim — `--exec` com camadas.**
   `--exec "layers" --exec state` roda num jogo novo e imprime a lista; `ctest`
   `pointclick_exec_*` ganha um caso com a sala `stage` (depois da M2-30). **Toca:**
   `CMakeLists.txt`, `tests/CommandLineTests.cpp`.
+  Feito sem a `stage` (ainda não existe), com fixture própria `tests/fixtures/exec_layers/rooms`:
+  `first.room` com três camadas (fundo do tamanho da sala, paralaxe, `front`) e um `[spawn east]`,
+  e `plain.room` sem camada; sem `sprites/` nem `actors/`, porque o `--exec` não abre PNG. Não
+  reaproveitei `missing_art`, que é a fixture dos avisos de arte. Nenhuma mudança de código: o
+  `printOutput` do `CommandScript` já quebra a saída do `layers` por linha. `testExecListsLayers`
+  (`#if POINTCLICK_TOOLS`, como os outros de `--exec`) confere a saída inteira, na ordem: as três
+  camadas antes do `> state`, `Sala sem camadas` depois de `goto plain`, a lista de volta depois de
+  `goto first east`, `Use: layers` com argumento e o código 1 dessa falha proposital. No `ctest`,
+  dentro de `if(POINTCLICK_ENABLE_TOOLS)` e no padrão dos outros: `pointclick_exec_layers` (sai com
+  0) e `pointclick_exec_layers_report` (regex com as três camadas em ordem seguidas de `> state`;
+  conferido que outra ordem não casa). Build `store` 15/15, sem nenhum teste de `--exec`.
+  **Fica para a M2-30:** o par `pointclick_exec_*` contra `assets/rooms --room stage`.
 
 ### F6 — Playground e percurso (marco C)
 
@@ -508,7 +520,8 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
   `ground`, `foliage`; objeto `pillar` com `baseline`; hotspots `window` e `invisible_wall` sólido)
   e `stage.rules` (`window` → `say`, `pillar` → `say`, `[use_item * invisible_wall]` curinga se
   couber). **Pronto quando:** `pointclick --rooms assets/rooms --room stage west` abre e a câmera
-  rola; `--check` sem `aviso:`.
+  rola; `--check` sem `aviso:`. Junto, o caso que a M2-28 deixou: o par `pointclick_exec_*` com
+  `--room stage west --exec layers --exec state` (saída 0 e o texto das quatro camadas em ordem).
 - [ ] **M2-31 · M · Arg. sim — Percurso jogado da `stage`.**
   `testWalkthroughStage` em `tests/WalkthroughTests.cpp` com o `WalkthroughDriver`: clicar no
   hotspot (`clickObject`), conferir o `say`; andar de um lado ao outro com a parede invisível no

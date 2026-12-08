@@ -1176,6 +1176,163 @@ TEST_CASE("testHotspotView") {
     SDL_Quit();
 }
 
+// M2-26: the editor's file and history commands carry the whole room, layers, hotspots and
+// baseline included: `save` writes them, `undo` and `reset` bring them back, and `reload` reads a
+// layer's PNG again. The object commands keep the room valid: `size` below the baseline and
+// `solid` on a hotspot without a base are refused with the room's own message.
+TEST_CASE("testEditorLayersAndHotspots") {
+    const TempDirectory testDirectory("pointclick-editor-layers");
+    const std::filesystem::path rooms = testDirectory.path() / "rooms";
+    const std::filesystem::path sprites = testDirectory.path() / "sprites";
+    std::filesystem::create_directories(rooms);
+    std::filesystem::create_directories(sprites);
+    const auto writeLayerPng = [&](const SDL_Color color) {
+        SDL_Surface* image = SDL_CreateSurface(8, 8, SDL_PIXELFORMAT_RGBA32);
+        REQUIRE(image);
+        REQUIRE(SDL_FillSurfaceRect(image, nullptr,
+                                    SDL_MapSurfaceRGBA(image, color.r, color.g, color.b, 255)));
+        REQUIRE(SDL_SavePNG(image, (sprites / "ground.png").string().c_str()));
+        SDL_DestroySurface(image);
+    };
+
+    Room room = RoomPresets::firstRoom();
+    RoomLayer ground;
+    ground.id = "ground";
+    ground.image.file = "ground.png";
+    room.layers = {ground};
+    SceneObject pillar{};
+    pillar.bounds = {900.0F, 200.0F, 80.0F, 200.0F};
+    pillar.color = {120, 120, 120, 255};
+    pillar.id = "pillar";
+    pillar.baseline = 150.0F;
+    SceneObject window_{};
+    window_.bounds = {300.0F, 120.0F, 120.0F, 100.0F};
+    window_.color = {180, 180, 180, 255}; // the loader's colour: a hotspot does not save one
+    window_.id = "window";
+    window_.hotspot = true;
+    window_.initialAnimation = "idle";
+    SceneObject wall = window_;
+    wall.bounds = {600.0F, 300.0F, 60.0F, 300.0F};
+    wall.type = SceneObjectType::solid;
+    wall.collisionFootprint = {0.0F, 250.0F, 60.0F, 50.0F};
+    wall.id = "wall";
+    room.scenery.push_back(pillar);
+    room.scenery.push_back(window_);
+    room.scenery.push_back(wall);
+    REQUIRE(room.validationError().empty());
+    const Room authored = room;
+
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+    SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software");
+    REQUIRE(SDL_Init(SDL_INIT_VIDEO));
+    SDL_Window* sdlWindow = SDL_CreateWindow("Editor layers", 1280, 720, SDL_WINDOW_HIDDEN);
+    REQUIRE(sdlWindow);
+    Renderer renderer;
+    REQUIRE(renderer.initialize(sdlWindow));
+
+    Game game(room);
+    DebugEditor editor;
+    const RoomLibrary library = openLibrary(rooms);
+    REQUIRE(library.spritesDirectory() == sprites);
+    renderer.setSpriteRoot(library.spritesDirectory());
+    editor.setLibrary(library);
+    editor.setArtReloader([&renderer] { renderer.invalidateTextures(); });
+    REQUIRE(editor.onTextInput("DEBUG", game));
+    const auto current = [&]() -> const Room& { return game.scene().room(); };
+    const auto object = [&](const std::string_view id) { return *current().findObject(id); };
+
+    // save: the file has the layer, the hotspots and the baseline, and reads back the same room.
+    command(editor, game, "save stage.room");
+    REQUIRE(editor.status() == "Salvo: stage.room");
+    const auto saved = TextFormat::readFile(rooms / "stage.room");
+    REQUIRE(saved.text);
+    for (const char* block : {"\n[layer ground]\nimage.file = ground.png\n", "\n[hotspot window]\n",
+                              "\n[hotspot wall]\n", "\n[object pillar]\n", "baseline = 150\n"}) {
+        INFO(block);
+        REQUIRE(saved.text->find(block) != std::string::npos);
+    }
+    const auto reread = RoomFiles::load(rooms / "stage.room");
+    REQUIRE(reread.room);
+    Room renamed = authored; // saved under another name, the copy takes the file's id
+    renamed.id = "stage";
+    requireSameRoom(renamed, *reread.room);
+
+    // size below the baseline: refused with the room's message, nothing applied. At it: fine.
+    command(editor, game, "size pillar 80 100");
+    REQUIRE(editor.status() == "Baseline fora de 0 a altura do objeto: pillar");
+    REQUIRE(object("pillar").bounds.h == 200.0F);
+    command(editor, game, "size pillar 80 150");
+    REQUIRE((object("pillar").bounds.h == 150.0F && object("pillar").baseline == 150.0F));
+
+    // solid on a hotspot whose collision is zero: refused (an invisible wall needs a base);
+    // with the base first it is accepted.
+    command(editor, game, "solid window 1");
+    REQUIRE(editor.status() == "Hotspot solido sem collision: window");
+    REQUIRE(object("window").type == SceneObjectType::decoration);
+    command(editor, game, "base window 0 60 120 40");
+    command(editor, game, "solid window 1");
+    REQUIRE(object("window").type == SceneObjectType::solid);
+    REQUIRE(object("window").hotspot);
+    REQUIRE(game.scene().isObjectSolid(object("window")));
+
+    // undo: the previous room, the hotspot's flag included; saving now writes the edit undone.
+    command(editor, game, "undo");
+    REQUIRE(object("window").type == SceneObjectType::decoration);
+    REQUIRE(object("window").collisionFootprint.h == 40.0F);
+    command(editor, game, "move wall 640 300");
+    command(editor, game, "save stage.room");
+    const auto moved = RoomFiles::load(rooms / "stage.room");
+    REQUIRE((moved.room && moved.room->findObject("wall")->bounds.x == 640.0F));
+    REQUIRE(moved.room->findObject("wall")->hotspot);
+
+    // A room without layers or hotspots, then undo: the layer and the hotspots come back.
+    {
+        std::ofstream plain(rooms / "plain.room", std::ios::binary);
+        plain << "[room]\nid = plain\n";
+        for (const char* clip : {"idle", "left", "right", "up", "down"}) {
+            plain << "player." << clip << ".file = player.png\n";
+        }
+    }
+    command(editor, game, "load plain.room");
+    REQUIRE(editor.status() == "Sala carregada: plain.room");
+    REQUIRE((current().layers.empty() && !current().findObject("window")));
+    command(editor, game, "undo");
+    REQUIRE((current().layers.size() == 1 && current().layers[0].id == "ground"));
+    REQUIRE((object("window").hotspot && object("wall").bounds.x == 640.0F));
+
+    // reset: back to the room as the editor found it (begin), whatever was edited since.
+    command(editor, game, "reset");
+    requireSameRoom(authored, current());
+
+    // reload: a layer PNG changed on disk is drawn again only after it (the cache is per file).
+    const SDL_Color first{200, 30, 30, 255};
+    const SDL_Color second{30, 30, 200, 255};
+    const auto pixelAt = [&](const int x, const int y) {
+        renderer.render(game, 1.0F);
+        SDL_Surface* frame = SDL_RenderReadPixels(SDL_GetRenderer(sdlWindow), nullptr);
+        REQUIRE(frame);
+        SDL_Color color{};
+        REQUIRE(SDL_ReadSurfacePixel(frame, x, y, &color.r, &color.g, &color.b, &color.a));
+        SDL_DestroySurface(frame);
+        return color;
+    };
+    const auto same = [](const SDL_Color a, const SDL_Color b) {
+        return a.r == b.r && a.g == b.g && a.b == b.b;
+    };
+    writeLayerPng(first);
+    REQUIRE(same(pixelAt(100, 100), first));
+    writeLayerPng(second);
+    REQUIRE(same(pixelAt(100, 100), first)); // still the cached texture
+    command(editor, game, "reload");
+    REQUIRE(editor.status() == "Sprites recarregados do disco");
+    REQUIRE(same(pixelAt(100, 100), second));
+    requireSameRoom(authored, current()); // art only: the room is untouched
+
+    renderer.shutdown();
+    SDL_DestroyWindow(sdlWindow);
+    SDL_Quit();
+}
+
 TEST_CASE("testDebugRendering") {
     SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
     SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software");

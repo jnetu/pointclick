@@ -65,9 +65,9 @@ mensagem e preservam o estado anterior.
 | `set room.walkable_y 320` | Limite superior para os pés |
 | `teleport 640 500` | Reposiciona os pés em chão livre; não altera o ponto inicial salvo |
 | `move red_box 850 460` | Move o objeto e sua base de colisão juntos |
-| `size red_box 120 140` | Ajusta o tamanho visual; a base precisa caber nele |
+| `size red_box 120 140` | Ajusta o tamanho visual; a base e a `baseline` precisam caber nele (o `size` não muda a `baseline`: encolher abaixo dela é recusado) |
 | `base red_box 14 92 82 33` | Base local: X, Y, largura, altura |
-| `solid red_box 0` | Desativa a colisão; `1` reativa |
+| `solid red_box 0` | Desativa a colisão; `1` reativa. Num hotspot sem base, use `base` antes (`Hotspot solido sem collision`) |
 | `save minha_sala.room` | Grava a configuração atual na pasta de salas |
 | `load minha_sala.room` | Carrega a sala e usa sua posição inicial |
 | `load minha_sala.room porta_esquerda` | Carrega a sala entrando pelo `[spawn porta_esquerda]` (teste de portas) |

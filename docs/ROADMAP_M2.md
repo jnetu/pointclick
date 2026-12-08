@@ -1,6 +1,6 @@
 # M2 — Fundo, camadas e hotspots: plano de execução
 
-**Data:** 14/11/2026 · **Origem:** `docs/ROADMAP.md`, seção 5 (M2) · **Estado:** em andamento; F0 e F1 feitas (M2-01 a M2-10), F2 com M2-11 a M2-13 feitas (M2-14 e M2-15 opcionais, decisão depois do marco B), F3 feita (M2-16 a M2-19), F4 feita (M2-20 a M2-25), próxima M2-26 ·
+**Data:** 14/11/2026 · **Origem:** `docs/ROADMAP.md`, seção 5 (M2) · **Estado:** em andamento; F0 e F1 feitas (M2-01 a M2-10), F2 com M2-11 a M2-13 feitas (M2-14 e M2-15 opcionais, decisão depois do marco B), F3 feita (M2-16 a M2-19), F4 feita (M2-20 a M2-25), F5 com M2-26 feita, próxima M2-27 (opcional) ou M2-28 ·
 **Tamanho:** 38 micro-tarefas, cerca de 6 a 9 dias de trabalho (S ≤ 1 h, M ≤ meio dia, L ≤ 1 dia).
 
 Este documento fatia o M2 em passos pequenos, cada um com **o que toca**, **quando está pronto** e
@@ -138,7 +138,7 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
 | F2 Paralaxe e primeiro plano | M2-11 a M2-15 | **marco B:** camadas em movimento e à frente do player | 3/5 (M2-14 e M2-15 opcionais pendentes) |
 | F3 Profundidade (`baseline`) | M2-16 a M2-19 | player passa atrás de objeto alto | 4/4 |
 | F4 Hotspots | M2-20 a M2-25 | áreas invisíveis clicáveis e paredes invisíveis | 6/6 |
-| F5 Ferramentas | M2-26 a M2-28 | editor/`--exec`/`--check` enxergam tudo | 0/3 |
+| F5 Ferramentas | M2-26 a M2-28 | editor/`--exec`/`--check` enxergam tudo | 1/3 |
 | F6 Playground | M2-29 a M2-33 | **marco C:** sala `stage` jogável e testada | 0/5 |
 | F7 Documentação e fechamento | M2-34 a M2-38 | docs, fuzz, verificação completa | 0/5 |
 
@@ -445,10 +445,21 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
 
 ### F5 — Ferramentas
 
-- [ ] **M2-26 · M · Arg. sim — `save`/`reload`/`undo` do editor com camadas e hotspots.**
+- [x] **M2-26 · M · Arg. sim — `save`/`reload`/`undo` do editor com camadas e hotspots.**
   `save` do editor grava `[layer]`, `[hotspot]` e `baseline`; `reload` recarrega o PNG da camada
   (o recarregador de arte limpa o `SpriteLibrary`); `undo`/`reset` restauram a sala inteira.
   **Teste:** `tests/EditorTests.cpp`, um caso por comando.
+  Feito sem delegar e sem mudança de código: `save` passa por `RoomFiles::save` (camadas, hotspots
+  e baseline desde a M2-07/M2-17/M2-20), `CommandConsole::commit` guarda a `Room` inteira para o
+  `undo`/`reset`, e o recarregador da `Application` é `Renderer::invalidateTextures`, que limpa o
+  `SpriteLibrary` todo, camadas inclusive. `testEditorLayersAndHotspots` prova: `save` com
+  `[layer]`, `[hotspot]` e `baseline` que relê a mesma sala (com o id do arquivo); `undo` da
+  edição de um hotspot e de um `load` de sala sem camada nem hotspot; `reset` igual à sala que o
+  editor encontrou; `reload` trocando a cor desenhada de uma camada cujo PNG mudou no disco (antes
+  dele, a textura antiga continua). Os dois limites do editor também: `size` abaixo da baseline é
+  recusado com `"Baseline fora de 0 a altura do objeto"` (o `size` não mexe na baseline e não há
+  comando `baseline`; na própria altura passa), e `solid <hotspot> 1` com `collision` zerada é
+  recusado com `"Hotspot solido sem collision"` (M2-25); com `base` antes, passa.
 - [ ] **M2-27 · M · Arg. não — (opcional) `show layers` e comando `layers`.**
   Visão que contorna cada camada com ID e fator na posição em que ela está sendo desenhada;
   comando `layers` lista id, plano, fator e tamanho. Um catálogo, duas entradas em `kCommands`/

@@ -1,10 +1,13 @@
 #include "support/WalkthroughDriver.hpp"
 
 #include "content/SaveFiles.hpp"
+#include "game/Navigation.hpp"
+#include "game/Scene.hpp"
 #include "game/SessionState.hpp"
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
 
 // F3: one case per playground room, played from the shipped files (assets/rooms) with the
@@ -75,6 +78,87 @@ TEST_CASE("testWalkthroughWideCamera") {
     east.expectLines({"A lanterna do outro lado da sala."});
     // Screen x 100 with the camera at 1280 is room x 1380.
     east.click(100, 450).settle().expectFeet(1380, 450);
+}
+
+// stage (M2-30): the painted room. A hotspot above the floor is picked and approached, the solid
+// hotspot over the painted fence bends the route, the pillar (solid only at its base) lets the
+// player stand behind it and in front of it, and a save keeps all of it.
+TEST_CASE("testWalkthroughStage") {
+    WalkthroughDriver play("stage", "west");
+    play.expectRoom("stage").expectFeet(160, 450).expectFacing(Facing::right).expectCameraX(0);
+    // Always through play.game(): saveAndResume builds a new Game.
+    const auto clickRoom = [&](const float x, const float y) {
+        const SDL_FPoint viewport = play.game().scene().camera().worldToViewport({x, y}, 1.0F);
+        play.click(viewport.x, viewport.y);
+    };
+    const auto feet = [&] { return play.game().scene().player().feet(); };
+
+    // The window (400,60,160,120) is all above the floor (walkable from y 300): the click picks
+    // the hotspot and the player walks to the nearest point it can stand on, under it.
+    play.clickObject("window").settle().expectFeet(480, 300);
+    play.expectLines({"Uma janela pintada na parede de tijolos."});
+
+    // The pillar draws in front of the player while the feet are above its baseline
+    // (240 + 296 = 536). Its base (y 516 to 536) is the only solid part: a walk along y 450
+    // goes straight on behind the shaft.
+    const SceneObject* pillar = play.game().scene().room().findObject("pillar");
+    REQUIRE(pillar != nullptr);
+    REQUIRE(pillar->depth() == doctest::Approx(536.0F));
+    play.click(480, 450).settle().expectFeet(480, 450);
+    clickRoom(1300, 450);
+    play.waitUntil("pes atras do fuste", [&] { return feet().x >= 948.0F; });
+    REQUIRE(feet().x < 980.0F); // still inside the shaft (x 916 to 980)
+    REQUIRE(feet().y == doctest::Approx(450.0F));
+    REQUIRE(feet().y < pillar->depth());
+    play.settle().expectFeet(1300, 450);
+    // Standing still: behind it beside the shaft, then in front of it below the base.
+    clickRoom(1010, 450);
+    play.settle().expectFeet(1010, 450);
+    REQUIRE(feet().y < pillar->depth());
+    clickRoom(948, 580);
+    play.settle().expectFeet(948, 580);
+    REQUIRE(feet().y > pillar->depth());
+    play.clearLines().clickObject("pillar").settle();
+    play.expectLines({"Um pilar de pedra. Dá para passar por trás dele."});
+    REQUIRE(feet().y > pillar->depth());
+
+    // The fence: a solid hotspot (1500,300,64,200) with nothing drawn. Its base is not floor,
+    // below it is; going east along y 450 the route bends under it (y 500 + padding 8).
+    play.expectObjectSolid("invisible_wall", true);
+    const Navigation& navigation = play.game().scene().navigation();
+    REQUIRE(!navigation.canStandAt({1532.0F, 450.0F}));
+    REQUIRE(!navigation.canStandAt({1532.0F, 310.0F}));
+    REQUIRE(navigation.canStandAt({1532.0F, 560.0F}));
+    clickRoom(1300, 450);
+    play.settle().expectFeet(1300, 450);
+    float lowestAtFence = 0.0F;
+    clickRoom(1800, 450);
+    play.waitUntil("passar a cerca", [&] {
+        const SDL_FPoint at = feet();
+        if (at.x >= 1500.0F && at.x <= 1564.0F) lowestAtFence = std::max(lowestAtFence, at.y);
+        return at.x > 1564.0F + 40.0F;
+    });
+    REQUIRE(lowestAtFence > 500.0F);
+    play.settle().expectFeet(1800, 450);
+    // The wildcard rule of the wall answers any item.
+    play.give("brass_key").clearLines().use("brass_key", "invisible_wall").settle();
+    play.expectLines({"A cerca não deixa passar nada."});
+
+    // Save and resume: room, feet, facing, item and the wall's ground all come back.
+    clickRoom(1700, 450);
+    play.settle().expectFeet(1700, 450);
+    const Facing facing = play.game().scene().player().facing();
+    play.saveAndResume().expectRoom("stage").expectFeet(1700, 450).expectFacing(facing);
+    play.expectItems({"brass_key"}).expectObjectSolid("invisible_wall", true);
+    const Scene& resumed = play.game().scene();
+    REQUIRE(!resumed.navigation().canStandAt({1532.0F, 450.0F}));
+    const SceneObject* resumedPillar = resumed.room().findObject("pillar");
+    REQUIRE(resumedPillar != nullptr);
+    REQUIRE(resumedPillar->depth() == doctest::Approx(536.0F));
+
+    // The east end: the camera starts clamped at 2560 - 1280.
+    WalkthroughDriver east("stage", "east");
+    east.expectFeet(2400, 450).expectFacing(Facing::left).expectCameraX(1280);
 }
 
 // door: sprites and clips. wait_animation ends (no softlock), set_animation is progress that

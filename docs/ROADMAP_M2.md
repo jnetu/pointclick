@@ -1,6 +1,6 @@
 # M2 — Fundo, camadas e hotspots: plano de execução
 
-**Data:** 14/11/2026 · **Origem:** `docs/ROADMAP.md`, seção 5 (M2) · **Estado:** em andamento; F0 e F1 feitas (M2-01 a M2-10), F2 com M2-11 a M2-13 feitas (M2-14 e M2-15 opcionais, decisão depois do marco B), F3 feita (M2-16 a M2-19), F4 feita (M2-20 a M2-25), F5 feita (M2-26 a M2-28), F6 com M2-29 e M2-30 feitas, próxima M2-31 ·
+**Data:** 14/11/2026 · **Origem:** `docs/ROADMAP.md`, seção 5 (M2) · **Estado:** em andamento; F0 e F1 feitas (M2-01 a M2-10), F2 com M2-11 a M2-13 feitas (M2-14 e M2-15 opcionais, decisão depois do marco B), F3 feita (M2-16 a M2-19), F4 feita (M2-20 a M2-25), F5 feita (M2-26 a M2-28), F6 com M2-29 a M2-31 feitas, próxima M2-32 ·
 **Tamanho:** 38 micro-tarefas, cerca de 6 a 9 dias de trabalho (S ≤ 1 h, M ≤ meio dia, L ≤ 1 dia).
 
 Este documento fatia o M2 em passos pequenos, cada um com **o que toca**, **quando está pronto** e
@@ -139,7 +139,7 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
 | F3 Profundidade (`baseline`) | M2-16 a M2-19 | player passa atrás de objeto alto | 4/4 |
 | F4 Hotspots | M2-20 a M2-25 | áreas invisíveis clicáveis e paredes invisíveis | 6/6 |
 | F5 Ferramentas | M2-26 a M2-28 | editor/`--exec`/`--check` enxergam tudo | 3/3 |
-| F6 Playground | M2-29 a M2-33 | **marco C:** sala `stage` jogável e testada | 2/5 |
+| F6 Playground | M2-29 a M2-33 | **marco C:** sala `stage` jogável e testada | 3/5 |
 | F7 Documentação e fechamento | M2-34 a M2-38 | docs, fuzz, verificação completa | 0/5 |
 
 ---
@@ -621,12 +621,27 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
   em `west` a marca *k* do céu e do chão está em x = 128·*k*; em `east` (câmera 1280) a marca em
   x = 0 é a 2 no céu (deslocado 256) e a 10 no chão (1280); janela, pilar, cerca (x 220 na tela
   em `east`) e arbustos onde a tabela diz. `ctest` 27/27 na `debug` e 16/16 na `store`.
-- [ ] **M2-31 · M · Arg. sim — Percurso jogado da `stage`.**
+- [x] **M2-31 · M · Arg. sim — Percurso jogado da `stage`.**
   `testWalkthroughStage` em `tests/WalkthroughTests.cpp` com o `WalkthroughDriver`: clicar no
   hotspot (`clickObject`), conferir o `say`; andar de um lado ao outro com a parede invisível no
   caminho (a rota desvia, `isObjectSolid`); ficar acima e abaixo da baseline do pilar e conferir
   `depth()` contra `player().feet().y`; `saveAndResume` mantém tudo. **Pronto quando:** passa sozinho
   (`--test-case=`) e em ordem aleatória.
+  Feito em 08/12/2026 direto (um arquivo só, sem briefing), sem mudar a sala, o driver nem o save
+  (versão 3). `testWalkthroughStage`: entra por `west` (pés 160, 450, câmera 0);
+  `clickObject("window")` escolhe o hotspot acima do chão e o player para em 480, 300 com a fala. Pilar:
+  `depth()` = 536; andando para 1300, 450, um `waitUntil` para o player com os pés em x 948 (dentro
+  do fuste, x 916 a 980) ainda em y 450, atrás; depois parado em 1010, 450 (atrás, fora de `bounds`,
+  para o clique não escolher o pilar) e em 948, 580 (na frente), e o clique no pilar fala e deixa
+  os pés abaixo de 536. Cerca: `expectObjectSolid`, `canStandAt` falso em 1532, 450 e 1532, 310 e
+  verdadeiro em 1532, 560; na ida de 1300 a 1800 em y 450 os pés passam por x 1500 a 1564 abaixo de
+  y 500 (a rota desvia) e chegam a 1800, 450; `[use_item * invisible_wall]` responde à
+  `brass_key`. `saveAndResume` em 1700, 450 devolve sala, pés, direção, item, a cerca sólida e o
+  chão fechado nela, e a profundidade do pilar. A entrada `east` começa com a câmera em 1280.
+  As consultas passam sempre por `play.game()`, porque o `saveAndResume` troca o `Game`.
+  Passa sozinho e com `--order-by=rand` (sementes 1, 7, 42, 1234, 99999). Mutações na sala, cada
+  uma falhando o teste: cerca sem `type = solid`, pilar sólido inteiro (`collision = 0,0,96,296`),
+  pilar sem `baseline`, pilar como decoração, `window` sem regra e a curinga trocada de objeto.
 - [ ] **M2-32 · M · Arg. sim — Pixels da `stage` em frame headless.**
   Em `tests/SpriteTests.cpp`: frame da sala real com a câmera no início e no fim da sala; o céu
   (fator 0,2) anda menos que o chão (fator 1); a folhagem (fator 1,3) cobre o player na posição

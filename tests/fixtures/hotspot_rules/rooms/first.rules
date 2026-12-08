@@ -1,0 +1,8 @@
+[interact door]
+say "Uma porta pintada."
+
+[interact *]
+say "Nada de especial."
+
+[use_item * *]
+say "Isso nao serve aqui."

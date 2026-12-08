@@ -1,0 +1,16 @@
+# M2-24: mesma camada sky curta e mesmo hotspot window de first.room, sem .rules.
+[room]
+room.width = 2560
+player.idle.file = player.png
+player.left.file = player.png
+player.right.file = player.png
+player.up.file = player.png
+player.down.file = player.png
+
+[layer sky]
+image.file = sky.png
+size = 1500, 720
+scroll_factor = 0.2, 0
+
+[hotspot window]
+bounds = 200, 120, 120, 100

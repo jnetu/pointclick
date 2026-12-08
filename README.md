@@ -115,7 +115,10 @@ que não cabe na imagem, clip sem arquivo e fonte ausente saem como
 `aviso: <sala>: <arquivo>: <motivo>` na saída de erro, entram na contagem do resumo
 (`N sala(s) verificada(s), N erro(s), N aviso(s)`) e **não** mudam o código de saída. O jogo
 roda do mesmo jeito (quadriculado roxo no lugar do sprite, fonte de debug no lugar da TTF) e
-registra os mesmos avisos no log ao carregar cada sala, uma vez por execução.
+registra os mesmos avisos no log ao carregar cada sala, uma vez por execução. No `--check`, o
+que é da própria sala (camada, objeto, hotspot) é avisado em cada sala que o tem; a arte
+compartilhada do player e as fontes, uma vez só. Um hotspot que nenhuma regra cita pelo ID
+também sai como aviso (`aviso: <sala>: Hotspot <id> sem regra propria em <sala>.rules`).
 
 - [Guia para game design](docs/GAME_DESIGN.md): parâmetros, controles, colisões e novas salas.
 - [Arquitetura e novas mecânicas](docs/ARCHITECTURE.md): responsabilidades e pontos de extensão.

@@ -1,6 +1,6 @@
 # M2 — Fundo, camadas e hotspots: plano de execução
 
-**Data:** 14/11/2026 · **Origem:** `docs/ROADMAP.md`, seção 5 (M2) · **Estado:** em andamento; F0 e F1 feitas (M2-01 a M2-10), F2 com M2-11 a M2-13 feitas (M2-14 e M2-15 opcionais, decisão depois do marco B), F3 feita (M2-16 a M2-19), F4 com M2-20 a M2-23 feitas, próxima M2-24 ·
+**Data:** 14/11/2026 · **Origem:** `docs/ROADMAP.md`, seção 5 (M2) · **Estado:** em andamento; F0 e F1 feitas (M2-01 a M2-10), F2 com M2-11 a M2-13 feitas (M2-14 e M2-15 opcionais, decisão depois do marco B), F3 feita (M2-16 a M2-19), F4 com M2-20 a M2-24 feitas, próxima M2-25 ·
 **Tamanho:** 38 micro-tarefas, cerca de 6 a 9 dias de trabalho (S ≤ 1 h, M ≤ meio dia, L ≤ 1 dia).
 
 Este documento fatia o M2 em passos pequenos, cada um com **o que toca**, **quando está pronto** e
@@ -137,7 +137,7 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
 | F1 Fundo pintado | M2-04 a M2-10 | **marco A:** um PNG de fundo aparece no lugar do placeholder | 7/7 |
 | F2 Paralaxe e primeiro plano | M2-11 a M2-15 | **marco B:** camadas em movimento e à frente do player | 3/5 (M2-14 e M2-15 opcionais pendentes) |
 | F3 Profundidade (`baseline`) | M2-16 a M2-19 | player passa atrás de objeto alto | 4/4 |
-| F4 Hotspots | M2-20 a M2-25 | áreas invisíveis clicáveis e paredes invisíveis | 4/6 |
+| F4 Hotspots | M2-20 a M2-25 | áreas invisíveis clicáveis e paredes invisíveis | 5/6 |
 | F5 Ferramentas | M2-26 a M2-28 | editor/`--exec`/`--check` enxergam tudo | 0/3 |
 | F6 Playground | M2-29 a M2-33 | **marco C:** sala `stage` jogável e testada | 0/5 |
 | F7 Documentação e fechamento | M2-34 a M2-38 | docs, fuzz, verificação completa | 0/5 |
@@ -406,10 +406,25 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
   um hotspot sólido e as cores da visão (e a do rótulo/base) na lista proibida. Mutações conferidas:
   rótulo duplicado falha o teste; descrição sem `hotspots` não compila. Build `store` 13/13, sem
   símbolo nem texto da visão no binário.
-- [ ] **M2-24 · S · Arg. sim — `--check` sem regra órfã.**
+- [x] **M2-24 · S · Arg. sim — `--check` sem regra órfã.**
   Aviso `aviso:` quando um hotspot não tem **nenhuma** regra na sala (pronto para o designer
   esquecer o `.rules`); o objeto comum sem regra continua sem aviso. **Toca:**
   `src/content/ContentCheck.cpp`. **Teste:** `tests/CommandLineTests.cpp`, fixture nova.
+  Feito sem delegar, com três decisões. (1) Hotspot `type = solid` sem regra **não** avisa: é a
+  parede invisível do D3, e avisar faria toda parede puramente geométrica sujar o `--check` (e
+  falhar `pointclick_check_assets_no_warnings` quando a `stage` existir). (2) Só conta regra que
+  cita o ID do hotspot: `RoomInteractions::hasRulesForObject` aceita curinga, e um
+  `[use_item * *]` (como o de `items.rules`) esconderia o esquecimento; o picking continua usando
+  `hasRulesForObject`. (3) Bug latente corrigido: `checkContent` deduplicava todos os avisos entre
+  salas pelo texto, pensado para a arte do player; uma camada `sky` curta com o mesmo arquivo em
+  duas salas (ou um corte, ou um PNG de objeto) só saía na primeira. `ArtWarning::shared` (fora
+  do `operator==`) marca o que é compartilhado (clips de `player`, fontes): só isso continua
+  deduplicado; o resto sai em cada sala, e o aviso de hotspot também. Mensagem:
+  `aviso: <sala>.room: Hotspot <id> sem regra propria em <sala>.rules`. Fixture
+  `tests/fixtures/hotspot_rules/rooms` (duas salas: hotspot sem regra, sólido, com regra própria,
+  só com curingas, objeto comum, camada curta repetida, `player.png` ausente nas duas);
+  `testCheckWarnsAboutHotspotsWithoutRules` confere a lista exata, e os `ctest`
+  `pointclick_check_hotspot_rules` (sai com 0) e `_report` (texto do `gallery.room`).
 - [ ] **M2-25 · S · Arg. não — Mensagens de erro de hotspot no `--check`.**
   Percorrer `--check` com salas quebradas de propósito (hotspot sem `bounds`, `solid` sem
   `collision`, `baseline` negativa) e ajustar os textos. **Teste:** `tests/fixtures/broken_rooms`

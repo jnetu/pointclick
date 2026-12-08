@@ -62,9 +62,10 @@ std::vector<ArtWarning> ArtCheck::warnings(const Room& room,
     std::map<std::string, PngHeader, std::less<>> headers; // one open per file per call
     const auto checkClip = [&](const std::string& owner, const std::string& name,
                                const SpriteClip& clip) {
+        const bool shared = owner == "player";
         if (clip.file.empty()) {
             // Valid for the room, but SpriteLibrary::draw has nothing to load for it.
-            found.push_back({"sprites", "Clip " + owner + "." + name + " sem arquivo PNG"});
+            found.push_back({"sprites", "Clip " + owner + "." + name + " sem arquivo PNG", shared});
             return;
         }
         auto known = headers.find(clip.file);
@@ -77,15 +78,18 @@ std::vector<ArtWarning> ArtCheck::warnings(const Room& room,
         const std::string file = "sprites/" + clip.file;
         if (header.status != PngStatus::ok) {
             if (first) {
-                found.push_back({file, header.status == PngStatus::missing ? "PNG ausente"
-                                                                           : "PNG ilegivel"});
+                found.push_back(
+                        {file, header.status == PngStatus::missing ? "PNG ausente" : "PNG ilegivel",
+                         shared});
             }
             return;
         }
         if (!clipFitsImage(clip, header.size.width, header.size.height)) {
-            found.push_back({file, "Corte de " + owner + "." + name + " nao cabe na imagem "
-                                           + std::to_string(header.size.width) + "x"
-                                           + std::to_string(header.size.height)});
+            found.push_back({file,
+                             "Corte de " + owner + "." + name + " nao cabe na imagem "
+                                     + std::to_string(header.size.width) + "x"
+                                     + std::to_string(header.size.height),
+                             shared});
         }
     };
     for (const auto& [name, clip] : room.playerAnimations) checkClip("player", name, clip);
@@ -114,7 +118,7 @@ std::vector<ArtWarning> ArtCheck::warnings(const Room& room,
         if (!fonts.insert(font).second) continue;
         const std::u8string relative(font.begin(), font.end());
         if (!openForReading(fontsDirectory / relative)) {
-            found.push_back({"fonts/" + std::string(font), "Fonte ausente"});
+            found.push_back({"fonts/" + std::string(font), "Fonte ausente", true});
         }
     }
     return found;

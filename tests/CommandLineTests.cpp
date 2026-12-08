@@ -147,6 +147,35 @@ TEST_CASE("testCheckWarnsAboutMissingArt") {
     REQUIRE(report.warnings[2].message == "sprites/ghost.png: PNG ausente");
 }
 
+// M2-24: a hotspot no rule names is a warning, never an error. Only a rule with the hotspot's own
+// ID counts (wildcards answer every object); a solid hotspot is an invisible wall and needs none;
+// an ordinary object without rules is not warned about. A room's own warnings (hotspot, short
+// layer) repeat under each room that has them; the shared player art is reported once.
+TEST_CASE("testCheckWarnsAboutHotspotsWithoutRules") {
+    const auto rooms = std::filesystem::path(POINTCLICK_SOURCE_DIR)
+                       / "tests/fixtures/hotspot_rules/rooms";
+    const ContentCheckReport report = checkContent(rooms);
+    REQUIRE((report.ok() && report.problems.empty()));
+    REQUIRE(report.roomsChecked == 2);
+    const std::string skyShort = "sprites/sky.png: Camada sky nao cobre a tela em todas as "
+                                 "posicoes da camera (minimo 1536x720 em 0,0)";
+    const std::vector<std::pair<std::string, std::string>> expected{
+        {"first.room", "sprites/player.png: PNG ausente"},
+        {"first.room", "sprites/sky.png: PNG ausente"},
+        {"first.room", skyShort},
+        {"first.room", "Hotspot window sem regra propria em first.rules"},
+        {"first.room", "Hotspot painting sem regra propria em first.rules"},
+        {"gallery.room", "sprites/sky.png: PNG ausente"},
+        {"gallery.room", skyShort},
+        {"gallery.room", "Hotspot window sem regra propria em gallery.rules"},
+    };
+    std::vector<std::pair<std::string, std::string>> actual;
+    for (const ContentProblem& warning : report.warnings) {
+        actual.emplace_back(warning.file, warning.message);
+    }
+    REQUIRE(actual == expected);
+}
+
 TEST_CASE("testCheckReportsErrorsByFileAndLine") {
     const TempDirectory testDirectory("pointclick-cli-tests");
     const std::filesystem::path& directory = testDirectory.path();

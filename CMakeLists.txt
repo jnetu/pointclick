@@ -227,6 +227,13 @@ if(BUILD_TESTING)
             COMMAND pointclick --rooms ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/missing_art/rooms --check)
     set_tests_properties(pointclick_check_missing_art_report PROPERTIES
             PASS_REGULAR_EXPRESSION "aviso: first.room: sprites/ghost.png: PNG ausente")
+    # M2-24: a hotspot no rule names is a warning too (exit 0); the report names the room.
+    add_test(NAME pointclick_check_hotspot_rules
+            COMMAND pointclick --rooms ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/hotspot_rules/rooms --check)
+    add_test(NAME pointclick_check_hotspot_rules_report
+            COMMAND pointclick --rooms ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/hotspot_rules/rooms --check)
+    set_tests_properties(pointclick_check_hotspot_rules_report PROPERTIES
+            PASS_REGULAR_EXPRESSION "aviso: gallery.room: Hotspot window sem regra propria em gallery.rules")
     if(POINTCLICK_ENABLE_TOOLS)
         # F2: --exec with no window on the shipped rooms. The brass key unlocks red_box (exit 0,
         # and a second run for the text, since PASS_REGULAR_EXPRESSION ignores the exit code);

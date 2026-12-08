@@ -16,9 +16,15 @@
 struct ArtWarning {
     std::string file;    // "sprites/door.png", "fonts/lora/Lora-Regular.ttf"
     std::string message; // "PNG ausente", "Corte de door.open nao cabe na imagem 64x32"
+    // From the art every room shares (the player's clips, the fonts): the same in every room, so
+    // checkContent reports it once. Everything else is about this room's own definitions.
+    bool shared = false;
 
     [[nodiscard]] std::string text() const { return file + ": " + message; }
-    [[nodiscard]] bool operator==(const ArtWarning&) const = default;
+    // What is said, not how it is reported: shared stays out of the comparison.
+    [[nodiscard]] bool operator==(const ArtWarning& other) const {
+        return file == other.file && message == other.message;
+    }
 };
 
 namespace ArtCheck {

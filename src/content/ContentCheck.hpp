@@ -21,8 +21,9 @@ struct ContentProblem {
 struct ContentCheckReport {
     std::size_t roomsChecked = 0;
     std::vector<ContentProblem> problems; // sorted by file name
-    // Each distinct warning once, under the first room that shows it ("first.room",
-    // "sprites/door.png: PNG ausente"); fonts under "assets".
+    // Under the room that shows it ("first.room", "sprites/door.png: PNG ausente"); a warning
+    // about the shared art (player, fonts: ArtWarning::shared) once, under the first room, and the
+    // fonts under "assets". A hotspot no rule names (and not solid) is a warning too (M2-24).
     std::vector<ContentProblem> warnings;
 
     [[nodiscard]] bool ok() const { return problems.empty(); } // warnings never fail the check

@@ -8,6 +8,25 @@
 #include <set>
 #include <system_error>
 
+namespace {
+// M2-24: a hotspot exists to be clicked, so one no rule names is almost always a forgotten
+// .rules entry. Only a rule with its own ID counts: [interact *] or [use_item * *] answer
+// every object and would hide exactly that. A solid hotspot without rules is an invisible wall
+// (D3), a legitimate use, so it is never warned about.
+std::vector<std::string> hotspotsWithoutRules(const Room& room,
+                                              const RoomInteractions& interactions) {
+    std::vector<std::string> orphans;
+    for (const SceneObject& object : room.scenery) {
+        if (!object.hotspot || object.type == SceneObjectType::solid) continue;
+        const bool named = std::ranges::any_of(
+                interactions.rules,
+                [&](const InteractionRule& rule) { return rule.trigger.objectId == object.id; });
+        if (!named) orphans.push_back(object.id);
+    }
+    return orphans;
+}
+} // namespace
+
 ContentCheckReport checkContent(const std::filesystem::path& roomsDirectory,
                                 const std::span<const std::string_view> fontFiles) {
     ContentCheckReport report;
@@ -22,10 +41,13 @@ ContentCheckReport checkContent(const std::filesystem::path& roomsDirectory,
         return report;
     }
 
-    std::set<std::string> warned; // the shared player art would repeat in every room
+    // The shared art (player, fonts) would repeat in every room: once. A room's own warning
+    // (a layer, an object, a hotspot) is reported under each room that has it, even when another
+    // room has one with the same text.
+    std::set<std::string> warned;
     const auto warn = [&](const std::string& file, const std::vector<ArtWarning>& warnings) {
         for (const ArtWarning& warning : warnings) {
-            if (warned.insert(warning.text()).second)
+            if (!warning.shared || warned.insert(warning.text()).second)
                 report.warnings.push_back({file, warning.text()});
         }
     };
@@ -65,6 +87,11 @@ ContentCheckReport checkContent(const std::filesystem::path& roomsDirectory,
             continue;
         }
         warn(room, ArtCheck::warnings(loaded.bundle->room, library.spritesDirectory()));
+        const std::string rules = RoomLibrary::roomIdFor(room) + ".rules";
+        for (const std::string& id :
+             hotspotsWithoutRules(loaded.bundle->room, loaded.bundle->interactions)) {
+            report.warnings.push_back({room, "Hotspot " + id + " sem regra propria em " + rules});
+        }
         if (std::string error = library.transitionsError(*loaded.bundle); !error.empty()) {
             // change_room may come from the .rules or from a dialogue of the .dlg.
             const std::string stem = RoomLibrary::roomIdFor(room);

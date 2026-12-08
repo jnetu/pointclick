@@ -212,7 +212,8 @@ usam os padrões de `Room.hpp`; a arte do jogador vem de `assets/actors/player.a
 > e manda no picking e no ponto de chegada (M2-18), e o desenho ordena por ela (M2-19). O bloco
 > `[hotspot]` já é lido, validado e gravado (M2-20) e não desenha nada (M2-21); no jogo ele
 > funciona como um objeto, com as ações de animação recusadas (M2-22), e o editor o mostra com
-> `show hotspots` (M2-23); o `--check` avisa do hotspot sem regra (M2-24). Quando cada parte ficar pronta, o texto "ainda não" some e o guia vira a referência final (M2-34).
+> `show hotspots` (M2-23); o `--check` avisa do hotspot sem regra (M2-24)
+> e os erros de hotspot dizem "Hotspot" com a linha a corrigir (M2-25). Quando cada parte ficar pronta, o texto "ainda não" some e o guia vira a referência final (M2-34).
 
 Hoje a sala é cor chapada com guias (`RoomBackdropRenderer`) e objeto sem sprite vira um
 retângulo colorido. O M2 troca isso por arte pintada, sem mudar nenhuma sala antiga.
@@ -331,7 +332,10 @@ regras em `.rules` (`[interact window]`, `[use_item chave window]`), `show_objec
 | `baseline` | `bounds.h` | profundidade e ponto de chegada, como num objeto |
 
 Um hotspot **recusa** `color`, `sprite.*` e `animation.*`, inclusive `animation.initial` (ele
-não desenha nada): `Linha N: Hotspot nao aceita arte: <chave>`. O `save` do editor grava o bloco
+não desenha nada): `Linha N: Hotspot nao aceita arte: <chave>`. Os outros erros também nomeiam
+o hotspot: `Hotspot sem bounds` (no cabeçalho), `Hotspot fora da sala`, `Hotspot solido sem
+collision` (na linha do `type = solid`), `Base de colisao invalida do hotspot` e `Baseline fora
+de 0 a altura do hotspot`. O `save` do editor grava o bloco
 como `[hotspot <id>]` com `bounds`, `type`, `collision` e `baseline`. O resto é igual
 a um objeto: sem regra ele não responde ao clique, como qualquer objeto sem regra.
 

@@ -1,6 +1,6 @@
 # M2 — Fundo, camadas e hotspots: plano de execução
 
-**Data:** 14/11/2026 · **Origem:** `docs/ROADMAP.md`, seção 5 (M2) · **Estado:** em andamento; F0 e F1 feitas (M2-01 a M2-10), F2 com M2-11 a M2-13 feitas (M2-14 e M2-15 opcionais, decisão depois do marco B), F3 feita (M2-16 a M2-19), F4 com M2-20 a M2-24 feitas, próxima M2-25 ·
+**Data:** 14/11/2026 · **Origem:** `docs/ROADMAP.md`, seção 5 (M2) · **Estado:** em andamento; F0 e F1 feitas (M2-01 a M2-10), F2 com M2-11 a M2-13 feitas (M2-14 e M2-15 opcionais, decisão depois do marco B), F3 feita (M2-16 a M2-19), F4 feita (M2-20 a M2-25), próxima M2-26 ·
 **Tamanho:** 38 micro-tarefas, cerca de 6 a 9 dias de trabalho (S ≤ 1 h, M ≤ meio dia, L ≤ 1 dia).
 
 Este documento fatia o M2 em passos pequenos, cada um com **o que toca**, **quando está pronto** e
@@ -137,7 +137,7 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
 | F1 Fundo pintado | M2-04 a M2-10 | **marco A:** um PNG de fundo aparece no lugar do placeholder | 7/7 |
 | F2 Paralaxe e primeiro plano | M2-11 a M2-15 | **marco B:** camadas em movimento e à frente do player | 3/5 (M2-14 e M2-15 opcionais pendentes) |
 | F3 Profundidade (`baseline`) | M2-16 a M2-19 | player passa atrás de objeto alto | 4/4 |
-| F4 Hotspots | M2-20 a M2-25 | áreas invisíveis clicáveis e paredes invisíveis | 5/6 |
+| F4 Hotspots | M2-20 a M2-25 | áreas invisíveis clicáveis e paredes invisíveis | 6/6 |
 | F5 Ferramentas | M2-26 a M2-28 | editor/`--exec`/`--check` enxergam tudo | 0/3 |
 | F6 Playground | M2-29 a M2-33 | **marco C:** sala `stage` jogável e testada | 0/5 |
 | F7 Documentação e fechamento | M2-34 a M2-38 | docs, fuzz, verificação completa | 0/5 |
@@ -425,10 +425,23 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
   só com curingas, objeto comum, camada curta repetida, `player.png` ausente nas duas);
   `testCheckWarnsAboutHotspotsWithoutRules` confere a lista exata, e os `ctest`
   `pointclick_check_hotspot_rules` (sai com 0) e `_report` (texto do `gallery.room`).
-- [ ] **M2-25 · S · Arg. não — Mensagens de erro de hotspot no `--check`.**
+- [x] **M2-25 · S · Arg. não — Mensagens de erro de hotspot no `--check`.**
   Percorrer `--check` com salas quebradas de propósito (hotspot sem `bounds`, `solid` sem
   `collision`, `baseline` negativa) e ajustar os textos. **Teste:** `tests/fixtures/broken_rooms`
   ganha os casos; `pointclick_check_broken_rooms` continua falhando de propósito.
+  Feito. Antes, um hotspot quebrado falava de objeto e apontava o cabeçalho: sem `bounds`
+  ("Objeto fora da sala"), sólido sem `collision` ("Base de colisao invalida") e `baseline`
+  negativa ("... altura do objeto"). Agora, só para hotspot (as mensagens de `[object]` não
+  mudaram, os testes as travam): `RoomFiles::load` dá `"Hotspot sem bounds: <id>"` no cabeçalho
+  quando falta a chave (como o `Spawn sem feet`); `Room::validationIssue` diz `"Hotspot fora da
+  sala"`, `"Baseline fora de 0 a altura do hotspot"`, `"Hotspot solido sem collision"` na linha do
+  `type = solid` e `"Base de colisao invalida do hotspot"` na linha da `collision` dada e errada.
+  `tests/fixtures/broken_rooms` ganhou `hotspot_no_bounds`, `hotspot_solid_wall` e
+  `hotspot_baseline` (cada arquivo diz no comentário a linha esperada; clips do player na própria
+  sala, a pasta não tem `actors/`); `testCheckBrokenRooms` (`tests/CommandLineTests.cpp`) confere
+  arquivo, linha e texto dos quatro; `testHotspotFiles` ganhou os casos de largura zero, sem
+  `bounds`, `baseline` negativa e `collision` errada. `pointclick_check_broken_rooms` continua
+  falhando de propósito.
 
 ### F5 — Ferramentas
 

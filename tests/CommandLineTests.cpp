@@ -176,6 +176,26 @@ TEST_CASE("testCheckWarnsAboutHotspotsWithoutRules") {
     REQUIRE(actual == expected);
 }
 
+// The rooms broken on purpose (pointclick_check_broken_rooms, WILL_FAIL): each file reports its
+// first error with the line. M2-25: a broken hotspot is named as one, with the line to fix.
+TEST_CASE("testCheckBrokenRooms") {
+    const auto rooms = std::filesystem::path(POINTCLICK_SOURCE_DIR) / "tests/fixtures/broken_rooms";
+    const ContentCheckReport report = checkContent(rooms);
+    REQUIRE(!report.ok());
+    REQUIRE(report.roomsChecked == roomFileCount(rooms));
+    std::vector<std::pair<std::string, std::string>> actual;
+    for (const ContentProblem& problem : report.problems) {
+        actual.emplace_back(problem.file, problem.message);
+    }
+    const std::vector<std::pair<std::string, std::string>> expected{
+        {"first.room", "Linha 4: Chave ou valor invalido: typo"},
+        {"hotspot_baseline.room", "Linha 12: Baseline fora de 0 a altura do hotspot: window"},
+        {"hotspot_no_bounds.room", "Linha 10: Hotspot sem bounds: window"},
+        {"hotspot_solid_wall.room", "Linha 12: Hotspot solido sem collision: wall"},
+    };
+    REQUIRE(actual == expected);
+}
+
 TEST_CASE("testCheckReportsErrorsByFileAndLine") {
     const TempDirectory testDirectory("pointclick-cli-tests");
     const std::filesystem::path& directory = testDirectory.path();

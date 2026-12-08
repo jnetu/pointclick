@@ -223,6 +223,14 @@ RoomLoadResult RoomFiles::load(const std::filesystem::path& path,
             return failAt(spawnLines[index], "Spawn sem feet: " + entry.id);
         }
     }
+    // A hotspot is only its area (bounds is required, GAME_DESIGN.md): say that instead of
+    // "fora da sala" for the empty rectangle. An [object] without bounds keeps the old message.
+    for (std::size_t index = 0; index < room.scenery.size(); ++index) {
+        const SceneObject& entry = room.scenery[index];
+        if (entry.hotspot && !keys.contains("object." + entry.id + ":bounds")) {
+            return failAt(objectLines[index], "Hotspot sem bounds: " + entry.id);
+        }
+    }
     if (const auto issue = room.validationIssue(); !issue.message.empty()) {
         using Subject = RoomValidationIssue::Subject;
         if (issue.subject == Subject::room) return {{}, issue.message};

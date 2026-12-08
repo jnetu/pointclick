@@ -944,13 +944,28 @@ TEST_CASE("testHotspotFiles") {
         REQUIRE(errorOf("[hotspot door]\n" + bounds + line + "\ntype = decoration\n")
                 == "Linha 3: Hotspot nao aceita arte: " + line.substr(0, line.find(' ')));
     }
-    // The object rules hold, with the line of the key at fault.
+    // The object rules hold, with the line of the key at fault and messages that name the
+    // hotspot (M2-25); an [object] keeps its own texts (testRoomObjectErrorsCarryLines).
     REQUIRE(errorOf("[hotspot door]\nbounds = 10, 10, 20, 20\nbaseline = 21\n")
-            == "Linha 3: Baseline fora de 0 a altura do objeto: door");
+            == "Linha 3: Baseline fora de 0 a altura do hotspot: door");
+    REQUIRE(errorOf("[hotspot door]\nbounds = 10, 10, 20, 20\nbaseline = -1\n")
+            == "Linha 3: Baseline fora de 0 a altura do hotspot: door");
     REQUIRE(errorOf("[hotspot door]\nbounds = -1, 10, 20, 20\n")
-            == "Linha 2: Objeto fora da sala: door");
+            == "Linha 2: Hotspot fora da sala: door");
+    REQUIRE(errorOf("[hotspot door]\nbounds = 10, 10, 0, 20\n")
+            == "Linha 2: Hotspot fora da sala: door");
+    // No bounds at all: said as such, on the header (a hotspot is only its area).
+    REQUIRE(errorOf("[hotspot door]\ntype = decoration\n") == "Linha 1: Hotspot sem bounds: door");
+    REQUIRE(errorOf("[hotspot door]\n") == "Linha 1: Hotspot sem bounds: door");
+    // An invisible wall without a base: the `type = solid` line.
     REQUIRE(errorOf("[hotspot door]\nbounds = 10, 10, 20, 20\ntype = solid\n")
-            == "Linha 1: Base de colisao invalida: door");
+            == "Linha 3: Hotspot solido sem collision: door");
+    // A base given and wrong: its own line, naming the hotspot.
+    REQUIRE(errorOf("[hotspot door]\nbounds = 10, 10, 20, 20\ntype = solid\n"
+                    "collision = 0, 10, 30, 10\n")
+            == "Linha 4: Base de colisao invalida do hotspot: door");
+    REQUIRE(errorOf("[hotspot door]\nbounds = 10, 10, 20, 20\ncollision = 0, 15, 20, 10\n")
+            == "Linha 3: Base de colisao invalida do hotspot: door");
 
     // Built in code: a hotspot with clips is not a valid room, so it is never saved.
     {

@@ -1,0 +1,11 @@
+# M2-25: hotspot sem bounds. Esperado no --check: "Linha 10: Hotspot sem bounds: window".
+[room]
+id = hotspot_no_bounds
+player.idle.file = player.png
+player.left.file = player.png
+player.right.file = player.png
+player.up.file = player.png
+player.down.file = player.png
+
+[hotspot window]
+type = decoration

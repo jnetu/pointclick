@@ -1,0 +1,12 @@
+# M2-25: baseline negativa. Esperado no --check: "Linha 12: Baseline fora de 0 a altura do hotspot: window".
+[room]
+id = hotspot_baseline
+player.idle.file = player.png
+player.left.file = player.png
+player.right.file = player.png
+player.up.file = player.png
+player.down.file = player.png
+
+[hotspot window]
+bounds = 200, 120, 120, 100
+baseline = -10

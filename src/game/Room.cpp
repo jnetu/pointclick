@@ -185,16 +185,20 @@ RoomValidationIssue Room::validationIssue() const {
         if (!validIdentifier(object.id) || !ids.insert(object.id).second) {
             return objectIssue(std::string(objectIdError));
         }
+        // A hotspot is invisible: its messages name it, so the designer knows which block to read.
+        const std::string_view noun = object.hotspot ? "Hotspot" : "Objeto";
         if (!validRect(object.bounds) || object.bounds.x < 0 || object.bounds.y < 0
             || object.bounds.x + object.bounds.w > width
             || object.bounds.y + object.bounds.h > height) {
-            return objectIssue("Objeto fora da sala: " + object.id, "bounds");
+            return objectIssue(std::string(noun) + " fora da sala: " + object.id, "bounds");
         }
         // Checked only once bounds is valid, so bounds.h is finite and the bounds error wins.
         if (object.baseline) {
             const float baseline = *object.baseline;
             if (!std::isfinite(baseline) || baseline < 0 || baseline > object.bounds.h) {
-                return objectIssue("Baseline fora de 0 a altura do objeto: " + object.id,
+                return objectIssue(std::string("Baseline fora de 0 a altura do ")
+                                           + (object.hotspot ? "hotspot: " : "objeto: ")
+                                           + object.id,
                                    "baseline");
             }
         }
@@ -216,14 +220,21 @@ RoomValidationIssue Room::validationIssue() const {
             }
         }
         const auto base = object.collisionFootprint;
+        const std::string collisionError = object.hotspot ? "Base de colisao invalida do hotspot: "
+                                                          : "Base de colisao invalida: ";
+        // An invisible wall with no base blocks nothing: point at `type = solid`.
+        if (object.hotspot && object.type == SceneObjectType::solid && base.x == 0 && base.y == 0
+            && base.w == 0 && base.h == 0) {
+            return objectIssue("Hotspot solido sem collision: " + object.id, "type");
+        }
         if (!std::isfinite(base.x) || !std::isfinite(base.y) || !std::isfinite(base.w)
             || !std::isfinite(base.h)) {
-            return objectIssue("Base de colisao invalida: " + object.id, "collision");
+            return objectIssue(collisionError + object.id, "collision");
         }
         if (object.type == SceneObjectType::solid || base.w != 0 || base.h != 0) {
             if (!validRect(base) || base.x < 0 || base.y < 0
                 || base.x + base.w > object.bounds.w || base.y + base.h > object.bounds.h) {
-                return objectIssue("Base de colisao invalida: " + object.id, "collision");
+                return objectIssue(collisionError + object.id, "collision");
             }
         }
     }

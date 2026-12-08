@@ -1,0 +1,12 @@
+# M2-25: parede invisivel sem base de colisao. Esperado no --check: "Linha 12: Hotspot solido sem collision: wall".
+[room]
+id = hotspot_solid_wall
+player.idle.file = player.png
+player.left.file = player.png
+player.right.file = player.png
+player.up.file = player.png
+player.down.file = player.png
+
+[hotspot wall]
+bounds = 600, 300, 60, 300
+type = solid

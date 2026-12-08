@@ -21,6 +21,7 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <initializer_list>
 #include <iterator>
 #include <string>
 #include <vector>
@@ -1270,6 +1271,66 @@ TEST_CASE("testDoorPlaygroundFlipPixels") {
 
     renderer.shutdown();
     SDL_DestroyWindow(window);
+    SDL_Quit();
+}
+
+// M2-29: the `stage` art is indexed PNG (palette + tRNS, 4 bits a pixel) drawn 4x larger than
+// the file, so the script's uncompressed blocks stay small in Git. SDL_LoadPNG has to keep the
+// clear index clear (a colour-keyed surface) and draw an opaque palette (an INDEX8 texture).
+// Samples are in drawn units, the numbers of scripts/make_playground_art.py.
+TEST_CASE("testIndexedStageArt") {
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+    REQUIRE(SDL_Init(SDL_INIT_VIDEO));
+    SDL_Surface* output = SDL_CreateSurface(2560, 720, SDL_PIXELFORMAT_RGBA32);
+    REQUIRE(output);
+    SDL_Renderer* renderer = SDL_CreateSoftwareRenderer(output);
+    REQUIRE(renderer);
+    SpriteLibrary sprites;
+    sprites.initialize(renderer);
+    sprites.setRoot(std::filesystem::path(POINTCLICK_SOURCE_DIR) / "assets/sprites");
+    struct Sample {
+        int x;
+        int y;
+        SDL_Color color;
+    };
+    // Not in the art, nor the black of the clear palette entry: a lost tRNS shows up as black.
+    constexpr SDL_Color clear{1, 2, 3, 255};
+    const auto expectArt = [&](const char* file, const float width, const float height,
+                               const std::initializer_list<Sample> samples) {
+        SDL_SetRenderDrawColor(renderer, clear.r, clear.g, clear.b, clear.a);
+        SDL_RenderClear(renderer);
+        REQUIRE(sprites.draw(SpriteClip{.file = file}, {0, 0, width, height}, 0));
+        SDL_RenderPresent(renderer);
+        for (const Sample& sample : samples) {
+            const SDL_Color color = pixel(output, sample.x, sample.y);
+            INFO(std::string(file) << " at " << sample.x << "," << sample.y << " = " << int(color.r)
+                                   << "," << int(color.g) << "," << int(color.b));
+            expectColor(color, sample.color.r, sample.color.g, sample.color.b);
+        }
+    };
+    // Opaque palette: a band at the top, mark 1 (16 long) hanging from it, the last band.
+    expectArt("cenario/stage_sky.png", 1600, 720,
+              {{64, 20, {214, 92, 70, 255}},
+               {132, 4, {120, 36, 44, 255}},
+               {64, 400, {250, 216, 160, 255}}});
+    // One clear index: above a hilltop, the hill, mark 1 rising from the horizon (y 280).
+    expectArt(
+            "cenario/stage_hills.png", 1920, 720,
+            {{240, 100, clear}, {240, 200, {104, 122, 70, 255}}, {132, 270, {186, 200, 120, 255}}});
+    // Clear above the horizon, the far floor band, the glass of the painted window.
+    expectArt("cenario/stage_ground.png", 2560, 720,
+              {{1000, 100, clear},
+               {1000, 300, {140, 104, 66, 255}},
+               {420, 80, {156, 206, 196, 255}}});
+    expectArt("cenario/stage_foliage.png", 2560, 720,
+              {{100, 600, clear}, {320, 620, {58, 128, 60, 255}}});
+    // Clear beside the shaft and under the baseline (296 of 300).
+    expectArt("cenario/stage_pillar.png", 96, 300,
+              {{4, 100, clear}, {20, 100, {222, 214, 196, 255}}, {48, 298, clear}});
+
+    sprites.clear();
+    SDL_DestroyRenderer(renderer);
+    SDL_DestroySurface(output);
     SDL_Quit();
 }
 

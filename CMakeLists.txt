@@ -290,6 +290,12 @@ if(BUILD_TESTING)
     add_test(NAME pointclick_layer_includes
             COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
                     -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckLayerIncludes.cmake)
+    # The asset copy next to the executable (pointclick_assets), on throwaway folders.
+    add_test(NAME pointclick_assets_mirror
+            COMMAND ${CMAKE_COMMAND}
+                    -DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/cmake/MirrorAssets.cmake
+                    -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/assets_mirror_test
+                    -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/MirrorAssetsTest.cmake)
 endif()
 
 # Mutation fuzz of the content parsers: opt-in, built for a sanitizer run, never part of CTest.
@@ -305,8 +311,16 @@ if(POINTCLICK_ENABLE_FUZZ)
             POINTCLICK_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 endif()
 
-add_custom_command(TARGET pointclick POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
-        "${CMAKE_CURRENT_SOURCE_DIR}/assets"
-        "$<TARGET_FILE_DIR:pointclick>/assets"
-        COMMENT "Copying game assets")
+# The assets next to the executable follow the source at every build of `pointclick`, not only
+# when it relinks: an asset added, changed or removed reaches the build folder and the store
+# package. The script replaces and deletes only the files it copied (their SHA-1 is in the
+# manifest), so a room the editor saved in the copy (no --rooms) is kept and reported.
+add_custom_target(pointclick_assets
+        COMMAND ${CMAKE_COMMAND}
+                "-DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/assets"
+                "-DDESTINATION=$<TARGET_FILE_DIR:pointclick>/assets"
+                "-DMANIFEST=${CMAKE_CURRENT_BINARY_DIR}/pointclick_assets$<$<BOOL:$<CONFIG>>:_$<CONFIG>>.sha1"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/MirrorAssets.cmake"
+        COMMENT "Updating game assets"
+        VERBATIM)
+add_dependencies(pointclick pointclick_assets)

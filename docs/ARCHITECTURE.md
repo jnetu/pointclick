@@ -92,6 +92,17 @@ se uma pasta incluir uma camada proibida, se `game/` incluir SDL além de `SDL_r
 `Game`, `Navigation`, `Camera`, `ScriptRunner`, `SessionState`). Os nomes dos clips do player
 ficam em `game/PlayerClips.hpp` justamente para `Room` validar a sala sem conhecer `Player`.
 
+Os assets vão para junto do executável pelo alvo `pointclick_assets`, do qual o `pointclick`
+depende, então rodam a cada build e não só quando o binário é religado. O
+`cmake/MirrorAssets.cmake` copia o que é novo ou mudou e apaga o que saiu da fonte, e a pasta
+da build (e o pacote `store`) fica igual a `assets/`. Ele só substitui ou apaga arquivos que ele
+mesmo copiou (o SHA-1 de cada um fica num manifesto na pasta do CMake, fora da cópia): o que for
+escrito na cópia depois, como uma sala salva pelo editor sem `--rooms`, fica e gera `aviso:`.
+Arquivos e pastas ocultos (nome começando com `.`, como o `.DS_Store` do Finder) não são assets:
+não são copiados nem avisados, e os que uma versão anterior copiou saem. O
+teste `pointclick_assets_mirror` (`cmake/MirrorAssetsTest.cmake`) exercita isso em pastas
+descartáveis.
+
 Todos os targets compilam com `POINTCLICK_WARNINGS` (`-Wall -Wextra -Wpedantic -Wconversion
 -Wshadow`; `/W4` no MSVC). No GCC entra também `-Wno-missing-field-initializers`: o `-Wextra`
 dele acusa todo inicializador designado que omite um campo com valor padrão.

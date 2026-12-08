@@ -22,7 +22,9 @@ O argumento `--rooms` define a pasta usada para carregar e salvar. Assim as
 edições ficam nos arquivos do projeto. No CLion, coloque `--rooms assets/rooms`
 nos argumentos e use a raiz do projeto como diretório de trabalho.
 Sem esse argumento, o jogo usa a cópia de `assets/rooms` junto do executável;
-essa cópia é atualizada durante o build.
+essa cópia acompanha a fonte a cada build (arquivo novo, mudado ou apagado). Uma sala que o
+editor salvou nessa cópia não é sobrescrita: o build avisa (`aviso: ... mudou na pasta da
+build`) até você levar a mudança para `assets/rooms` ou apagar o arquivo da cópia.
 
 A primeira sala carregada é `first.room`. Existe também `gallery.room`, uma
 segunda sala de exemplo com parâmetros e objetos diferentes; as duas se ligam por uma porta
@@ -153,7 +155,8 @@ animation.open.loop = 0
 animation.open.flip_x = 1
 ```
 
-Os PNGs de `assets/sprites/playground/` vêm de `scripts/make_playground_art.py`; não edite à mão.
+Os PNGs de `assets/sprites/playground/` e os `assets/sprites/cenario/stage_*.png` vêm de
+`scripts/make_playground_art.py`; não edite à mão.
 Para jogar uma sala nos testes use o `WalkthroughDriver` (`tests/support/`):
 
 ```cpp

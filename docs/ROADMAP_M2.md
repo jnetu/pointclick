@@ -1,6 +1,6 @@
 # M2 — Fundo, camadas e hotspots: plano de execução
 
-**Data:** 14/11/2026 · **Origem:** `docs/ROADMAP.md`, seção 5 (M2) · **Estado:** em andamento; F0 e F1 feitas (M2-01 a M2-10), F2 com M2-11 a M2-13 feitas (M2-14 e M2-15 opcionais, decisão depois do marco B), F3 feita (M2-16 a M2-19), F4 feita (M2-20 a M2-25), F5 feita (M2-26 a M2-28; o caso do `--exec` na `stage` entra com a M2-30), próxima M2-29 ·
+**Data:** 14/11/2026 · **Origem:** `docs/ROADMAP.md`, seção 5 (M2) · **Estado:** em andamento; F0 e F1 feitas (M2-01 a M2-10), F2 com M2-11 a M2-13 feitas (M2-14 e M2-15 opcionais, decisão depois do marco B), F3 feita (M2-16 a M2-19), F4 feita (M2-20 a M2-25), F5 feita (M2-26 a M2-28; o caso do `--exec` na `stage` entra com a M2-30), F6 com M2-29 feita, próxima M2-30 ·
 **Tamanho:** 38 micro-tarefas, cerca de 6 a 9 dias de trabalho (S ≤ 1 h, M ≤ meio dia, L ≤ 1 dia).
 
 Este documento fatia o M2 em passos pequenos, cada um com **o que toca**, **quando está pronto** e
@@ -139,7 +139,7 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
 | F3 Profundidade (`baseline`) | M2-16 a M2-19 | player passa atrás de objeto alto | 4/4 |
 | F4 Hotspots | M2-20 a M2-25 | áreas invisíveis clicáveis e paredes invisíveis | 6/6 |
 | F5 Ferramentas | M2-26 a M2-28 | editor/`--exec`/`--check` enxergam tudo | 3/3 |
-| F6 Playground | M2-29 a M2-33 | **marco C:** sala `stage` jogável e testada | 0/5 |
+| F6 Playground | M2-29 a M2-33 | **marco C:** sala `stage` jogável e testada | 1/5 |
 | F7 Documentação e fechamento | M2-34 a M2-38 | docs, fuzz, verificação completa | 0/5 |
 
 ---
@@ -506,15 +506,58 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
 
 ### F6 — Playground e percurso (marco C)
 
-- [ ] **M2-29 · M · Arg. sim — Arte sintética do `stage`.**
+- [x] **M2-29 · M · Arg. sim — Arte sintética do `stage`.**
   `scripts/make_playground_art.py` gera `assets/sprites/cenario/stage_*.png` (céu em degradê, colinas,
-  chão com marcas a cada 128 px para ver o deslocamento, folhagem, pilar): Python puro, os mesmos
-  bytes em qualquer máquina; `--check` compara com o disco (o `ctest` `pointclick_playground_art`
-  já roda isso). Atualizar `assets/sprites/README.md`. **Pronto quando:** `--check` passa e as
-  imagens têm tamanhos coerentes com a sala (M2-04: 2560×720, céu 1600×720...).
-  **Já existe** (14/11/2026) um conjunto de placeholders feito à mão em `assets/sprites/cenario/test_<LxA>_<camada>.png`
-  (1280×720, 2560×720, 2560×1080 e 4673×1620, mais `test_96x300_pillar.png`): servem aos testes e
-  à sala `stage` até esta tarefa; não são gerados pelo script, então o `--check` do script não os cobre.
+  chão com marcas a cada 128 unidades para ver o deslocamento, folhagem, pilar): Python puro, os
+  mesmos bytes em qualquer máquina; `--check` compara com o disco (o `ctest`
+  `pointclick_playground_art` já roda isso). Atualizar `assets/sprites/README.md`. **Pronto
+  quando:** `--check` passa e o tamanho **desenhado** de cada camada (o `size`, não o do PNG) é
+  coerente com a sala: 2560×720 no chão e na folhagem, 1600×720 no céu, 1920×720 nas colinas.
+  Feito em 08/12/2026. **Tamanho no Git:** o encoder grava blocos deflate sem compressão (os bytes
+  não dependem da versão do zlib), e quatro camadas RGBA de 2560×720 dariam cerca de 25 MB. Ficou a
+  saída (a): **PNG indexado pequeno, ampliado pelo `size` da camada**, 1 pixel do PNG = 4 unidades
+  da sala, vizinho mais próximo pelo `image.pixelated = 1` padrão; 4 bits por pixel (paleta de até
+  16 cores, `tRNS` só na entrada transparente, paleta ordenada e não pela ordem de desenho). A
+  comparação continua byte a byte e os cinco arquivos somam 197 KB (céu 400×180 = 36 KB, colinas
+  480×180 = 43 KB, chão e folhagem 640×180 = 58 KB cada, pilar 24×75 = 1 KB). A (b),
+  `zlib.compress` com o `--check` comparando pixels, trocaria a prova de bytes por uma de conteúdo
+  sem ganho que importe. Escala 4 e não 8 (que daria cerca de 50 KB): os números do esboço da
+  seção 4 (janela em `400,60`, parede em `1500,300`) caem na grade de 4 e não na de 8.
+  **Carregador:** o `SDL_LoadPNG` do SDL 3.4.20 (stb) lê paleta de 4 e de 8 bits com `tRNS` nos
+  renderers software, metal, gpu e opengl (conferido com um programa à parte): a entrada só
+  transparente vira colorkey e a textura sobe para ARGB8888, paleta opaca vira textura INDEX8,
+  alfa parcial mistura, e a filtragem linear (`image.pixelated = 0`) também funciona.
+  `testIndexedStageArt` (`tests/SpriteTests.cpp`) fixa isso com os cinco arquivos reais desenhados
+  no tamanho da sala, sobre um fundo que não é o preto da entrada transparente; regravar os PNGs
+  sem `tRNS` o faz falhar. **Marcas:** marcas iguais a cada 128 não bastam para a M2-32, porque a
+  câmera anda até 1280 e céu (0,2), colinas (0,5) e chão (1) deslocam 256, 640 e 1280, todos
+  múltiplos de 128: o primeiro e o último quadro ficariam iguais. Então céu, colinas e chão têm uma
+  régua: a marca *k* fica em x = 128·*k* (unidades da camada), com 8 de largura e 8·(*k* + 1) de
+  comprimento, pendurada do topo no céu, subindo do horizonte (y = 280) nas colinas e da borda de
+  baixo no chão; o comprimento diz qual marca está onde. A folhagem tem três arbustos em posições
+  únicas. **Cores:** cada cor opaca é de um arquivo só e nenhuma é do quadriculado (145,0,190 /
+  10,7,17), da lista de `testGameFrameHasNoDebugDrawing` ou do player (`player_*.png`, preto,
+  branco e azuis); o script se recusa a gerar se alguma regra falhar. **Placeholders:** removidos os
+  15 `cenario/test_<LxA>_<camada>.png` feitos à mão (244 KB, citados só aqui; os
+  `test_4673x1620_*` passavam do limite de 4096 da seção 8), que iam junto na build `store` pelo
+  `copy_directory_if_different`. Todo `stage_*.png` tem no máximo 640 px de lado.
+  **Cópia dos assets na build (achado desta tarefa):** a cópia era um `POST_BUILD` do
+  `pointclick`, então só rodava quando o binário era religado, e o `copy_directory_if_different`
+  nunca apaga: a `store` compilou sem os `stage_*.png` e com os `test_*.png`. Virou o alvo
+  `pointclick_assets` (`cmake/MirrorAssets.cmake`), do qual o `pointclick` depende: a cada
+  build copia o novo e o mudado e apaga o que saiu da fonte. Como o CLion roda o jogo sem
+  `--rooms` e o `save` do editor grava na cópia, o script só substitui ou apaga arquivos que ele
+  mesmo copiou (SHA-1 num manifesto em `build/<preset>/pointclick_assets_<config>.sha1`); o que
+  mudou na cópia fica e gera `aviso:`. Numa pasta de build anterior (sem manifesto), cópia mais
+  velha que a fonte é trocada e o que só a cópia tem é listado uma vez. `pointclick_assets_mirror`
+  (`cmake/MirrorAssetsTest.cmake`) cobre primeira cópia, fonte mudando, arquivo editado ou só da
+  cópia, pasta sem manifesto e as travas (mesma pasta; cópia dentro da fonte ou em volta dela);
+  cinco mutações do script (sempre sobrescrever, nunca apagar, não limpar pasta vazia, sem trava,
+  sem a regra da pasta antiga) o fazem falhar. Conferido na `store`: PNG novo entra e PNG apagado
+  sai sem religar o binário (mesmo mtime), e a pasta fica igual a `assets/`. Ocultos (nome
+  começando com `.`) não são copiados: o `.DS_Store` que o Finder grava em `assets/` ia para o
+  pacote `store`. Os que a primeira versão já tinha copiado saíram (3 por pasta de build), e um
+  oculto feito na própria cópia fica, sem aviso; mais três mutações conferidas no teste.
 - [ ] **M2-30 · M · Arg. não — Sala `stage` e suas regras.**
   `assets/rooms/stage.room` (2560×720, `[spawn west]`/`[spawn east]`, camadas `sky`, `hills`,
   `ground`, `foliage`; objeto `pillar` com `baseline`; hotspots `window` e `invisible_wall` sólido)
@@ -522,6 +565,26 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
   couber). **Pronto quando:** `pointclick --rooms assets/rooms --room stage west` abre e a câmera
   rola; `--check` sem `aviso:`. Junto, o caso que a M2-28 deixou: o par `pointclick_exec_*` com
   `--room stage west --exec layers --exec state` (saída 0 e o texto das quatro camadas em ordem).
+  **Números da arte (M2-29), para a sala usar os mesmos.** Camadas na ordem do arquivo, todas em
+  `position = 0, 0` (o PNG é 4 vezes menor que o `size`):
+
+  | Camada | `plane` | `image.file` (PNG) | `size` | `scroll_factor` |
+  | --- | --- | --- | --- | --- |
+  | `sky` | `back` | `cenario/stage_sky.png` (400×180) | `1600, 720` | `0.2, 0` |
+  | `hills` | `back` | `cenario/stage_hills.png` (480×180) | `1920, 720` | `0.5, 0` |
+  | `ground` | `back` | `cenario/stage_ground.png` (640×180) | omitido (a sala) | omitido (`1, 1`) |
+  | `foliage` | `front` | `cenario/stage_foliage.png` (640×180) | omitido (a sala) | `1.3, 1` |
+
+  Cobertura sem aviso: o céu passa do mínimo (1600 ≥ 1280 + 1280 × 0,2 = 1536) e as colinas têm
+  o mínimo exato (1920). O chão pintado começa em y = 280 e é transparente acima, menos a parede de
+  tijolos (x 360 a 600, y 40 a 280); `room.walkable_y` fica em 280 ou abaixo (a `wide` usa 300).
+  Pintado no `ground` (fator 1, a única camada com que um hotspot alinha): a janela em
+  `400,60,160,120` (hotspot `window`) e a cerca em `1500,300,64,200` (hotspot `invisible_wall`,
+  `type = solid`, `collision = 0,0,64,200`). Objeto `pillar`: `bounds = 900,240,96,300`,
+  `baseline = 296`, `sprite.file = cenario/stage_pillar.png` (24×75; a base termina na baseline e
+  os 4 de baixo são transparentes). Arbustos da folhagem em x 224 a 416, 992 a 1184 e 1760 a 1952
+  (unidades da camada; na tela, x − 1,3 × câmera), de y 544 a 720. Mudou um número? Mude o script
+  e a sala juntos.
 - [ ] **M2-31 · M · Arg. sim — Percurso jogado da `stage`.**
   `testWalkthroughStage` em `tests/WalkthroughTests.cpp` com o `WalkthroughDriver`: clicar no
   hotspot (`clickObject`), conferir o `say`; andar de um lado ao outro com a parede invisível no
@@ -532,7 +595,9 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
   Em `tests/SpriteTests.cpp`: frame da sala real com a câmera no início e no fim da sala; o céu
   (fator 0,2) anda menos que o chão (fator 1); a folhagem (fator 1,3) cobre o player na posição
   marcada; o pilar cobre o player só acima da baseline. Mutação conferida: trocar `plane` ou
-  `scroll_factor` de uma camada falha o teste.
+  `scroll_factor` de uma camada falha o teste. Use a régua da M2-29 (marca *k* em x = 128·*k*,
+  8·(*k* + 1) de comprimento) e as cores das constantes de `scripts/make_playground_art.py`; amostre
+  no meio de uma marca (largura 8), longe das bordas que o vizinho mais próximo pode mover em 1 px.
 - [ ] **M2-33 · S · Arg. sim — Janela real (manual).**
   Abrir `pointclick --rooms assets/rooms --room stage west` numa janela Metal e conferir: nenhuma
   costura nas bordas das camadas ao rolar, paralaxe suave com o VSync, `show hotspots 1` mostra os
@@ -571,7 +636,7 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
 
 | Risco | O que fazer |
 | --- | --- |
-| **Textura grande demais**: uma sala de 8192 px de largura pode estourar o limite de textura da GPU em celular (muitos aceitam 4096). | Aviso no `ArtCheck` para PNG de camada acima de 4096 px de lado (junto da M2-10); tiles ficam para o L4. Os playgrounds ficam abaixo disso. |
+| **Textura grande demais**: uma sala de 8192 px de largura pode estourar o limite de textura da GPU em celular (muitos aceitam 4096). | Aviso no `ArtCheck` para PNG de camada acima de 4096 px de lado (junto da M2-10); tiles ficam para o L4. Os playgrounds ficam abaixo disso (a arte do `stage` tem no máximo 640 px de lado, M2-29). |
 | **Engasgo no primeiro desenho** de um PNG grande (a carga é síncrona em `SpriteLibrary::imageFor`). | Já é o M9; não mexer aqui. Anotar o tempo medido na M2-33. |
 | **Costura entre camadas** por coordenada fracionária com a câmera interpolada. | `SDL_RenderTexture` com `float`; conferir na janela real (M2-33). Se aparecer, arredondar o deslocamento da camada ao pixel. |
 | **Salas antigas mudando em silêncio** (placeholder, profundidade, ponto de chegada). | M2-02 trava o comportamento antes; M2-07 prova que o arquivo regravado é igual. |

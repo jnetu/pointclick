@@ -27,7 +27,10 @@ namespace ObjectFields {
 [[nodiscard]] std::span<const ObjectField> fields();
 [[nodiscard]] const ObjectField* find(std::string_view key);
 // "<chave> = <valor>\n" de cada campo não omitido, na ordem da tabela.
+// Só os campos que um hotspot aceita quando object.hotspot (sem color nem animation.initial).
 void write(std::ostream& out, const SceneObject& object);
+// Chave de arte do bloco: color, sprite.* e animation.*. Um [hotspot] recusa todas (D3).
+[[nodiscard]] bool isArtKey(std::string_view key);
 }
 
 // Valores do .room que a sala e os objetos compartilham: números com ',' ou espaço, cor RGBA

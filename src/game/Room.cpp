@@ -198,6 +198,10 @@ RoomValidationIssue Room::validationIssue() const {
                                    "baseline");
             }
         }
+        // D3: a hotspot draws nothing, so it cannot have clips.
+        if (object.hotspot && !object.animations.empty()) {
+            return objectIssue("Hotspot nao tem animacao: " + object.id);
+        }
         if (!validIdentifier(object.initialAnimation)) {
             return objectIssue("Animacao inicial invalida: " + object.id, "animation.initial");
         }

@@ -21,6 +21,9 @@ struct SceneObject {
     // Local to the top of bounds (D4): where the object meets the floor for depth. Unset = bounds.h.
     // The `{}` keeps Clang's -Wmissing-field-initializers quiet for aggregates that stop before it.
     std::optional<float> baseline{};
+    // [hotspot <id>] (D2): an invisible clickable area over painted art, sharing the objects' IDs.
+    // It has no clips (Room::validationIssue) and is never drawn; the rest works as in any object.
+    bool hotspot = false;
 
     [[nodiscard]] float depth() const { return bounds.y + baseline.value_or(bounds.h); }
     [[nodiscard]] SDL_FRect worldCollisionFootprint() const {

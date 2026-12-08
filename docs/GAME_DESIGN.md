@@ -208,9 +208,9 @@ usam os padrões de `Room.hpp`; a arte do jogador vem de `assets/actors/player.a
 > (M2-08), com a arte conferida pelo `--check` (M2-10). A paralaxe está provada em frame (M2-11),
 > as camadas `front` desenham por cima de objetos e player (M2-12) e camada fora da tela não é
 > desenhada (M2-13). A chave `baseline` do `[object]` já é lida, validada e gravada (M2-17)
-> e manda no picking e no ponto de chegada (M2-18); o desenho já ordena por ela, e a prova em
-> frame é a M2-19. `[hotspot]` ainda é
-> recusado até a tarefa correspondente. Quando cada parte ficar pronta, o texto "ainda não" some e o guia vira a referência final (M2-34).
+> e manda no picking e no ponto de chegada (M2-18), e o desenho ordena por ela (M2-19). O bloco
+> `[hotspot]` já é lido, validado e gravado (M2-20); ainda não: o hotspot ainda desenha o
+> retângulo cinza (some na M2-21) e o comportamento de jogo é provado na M2-22. Quando cada parte ficar pronta, o texto "ainda não" some e o guia vira a referência final (M2-34).
 
 Hoje a sala é cor chapada com guias (`RoomBackdropRenderer`) e objeto sem sprite vira um
 retângulo colorido. O M2 troca isso por arte pintada, sem mudar nenhuma sala antiga.
@@ -328,9 +328,11 @@ regras em `.rules` (`[interact window]`, `[use_item chave window]`), `show_objec
 | `collision` | (nenhuma) | base de colisão relativa a `bounds`, só com `type = solid` |
 | `baseline` | `bounds.h` | profundidade e ponto de chegada, como num objeto |
 
-Um hotspot **recusa** `color`, `sprite.*` e `animation.*` (ele não desenha nada). O resto é igual
+Um hotspot **recusa** `color`, `sprite.*` e `animation.*`, inclusive `animation.initial` (ele
+não desenha nada): `Linha N: Hotspot nao aceita arte: <chave>`. O `save` do editor grava o bloco
+como `[hotspot <id>]` com `bounds`, `type`, `collision` e `baseline`. O resto é igual
 a um objeto: sem regra ele não responde ao clique, como qualquer objeto sem regra. Para ver os
-hotspots durante o teste use o editor (`show hotspots 1`, M2-21); numa build sem ferramentas não
+hotspots durante o teste use o editor (`show hotspots 1`, M2-23); numa build sem ferramentas não
 há nenhum desenho deles.
 
 ### Receita: pintar uma sala em três passos

@@ -141,16 +141,20 @@ RoomLoadResult RoomFiles::load(const std::filesystem::path& path,
             section = "layer." + id;
             continue;
         }
-        if (line.starts_with("[object ") && line.ends_with(']')) {
+        // [hotspot <id>] is an object without art (D2): same IDs, same lines, same keys.
+        const bool hotspotHeader = line.starts_with("[hotspot ");
+        if ((hotspotHeader || line.starts_with("[object ")) && line.ends_with(']')) {
             spawn.reset();
             layer.reset();
-            const auto id = trim(line.substr(8, line.size() - 9));
+            const std::size_t start = hotspotHeader ? 9 : 8;
+            const auto id = trim(line.substr(start, line.size() - start - 1));
             if (!validIdentifier(id) || room.findObject(id))
                 return fail(std::string(Room::objectIdError));
             objectLines.push_back(lineNumber);
             room.scenery.push_back({{}, {180, 180, 180, 255}, SceneObjectType::decoration,
                                     {}, id, {}, "idle"});
             object = &room.scenery.back();
+            object->hotspot = hotspotHeader;
             section = "object." + id;
             continue;
         }
@@ -176,6 +180,9 @@ RoomLoadResult RoomFiles::load(const std::filesystem::path& path,
         } else if (layer) {
             parsed = parseLayerField(room.layers[*layer], key, value);
         } else if (object) {
+            if (object->hotspot && ObjectFields::isArtKey(key)) {
+                return fail("Hotspot nao aceita arte: " + key);
+            }
             if (const ObjectField* field = ObjectFields::find(key)) {
                 parsed = field->read(value, *object);
             } else if (key.starts_with("sprite.")) {
@@ -274,7 +281,7 @@ bool RoomFiles::save(const std::filesystem::path& path, const Room& room, std::s
     // Layers between the spawns and the objects, in file order (it is the drawing order).
     for (const RoomLayer& entry : room.layers) writeLayer(out, entry);
     for (const auto& object : room.scenery) {
-        out << "\n[object " << object.id << "]\n";
+        out << (object.hotspot ? "\n[hotspot " : "\n[object ") << object.id << "]\n";
         ObjectFields::write(out, object);
         for (const auto& [name, clip] : object.animations) {
             SpriteFields::write(out, "animation." + name + ".", clip);

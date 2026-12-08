@@ -1,6 +1,6 @@
 # M2 — Fundo, camadas e hotspots: plano de execução
 
-**Data:** 14/11/2026 · **Origem:** `docs/ROADMAP.md`, seção 5 (M2) · **Estado:** em andamento; F0 e F1 feitas (M2-01 a M2-10), F2 com M2-11 a M2-13 feitas (M2-14 e M2-15 opcionais, decisão depois do marco B), F3 feita (M2-16 a M2-19), próxima M2-20 ·
+**Data:** 14/11/2026 · **Origem:** `docs/ROADMAP.md`, seção 5 (M2) · **Estado:** em andamento; F0 e F1 feitas (M2-01 a M2-10), F2 com M2-11 a M2-13 feitas (M2-14 e M2-15 opcionais, decisão depois do marco B), F3 feita (M2-16 a M2-19), F4 com M2-20 feita, próxima M2-21 ·
 **Tamanho:** 38 micro-tarefas, cerca de 6 a 9 dias de trabalho (S ≤ 1 h, M ≤ meio dia, L ≤ 1 dia).
 
 Este documento fatia o M2 em passos pequenos, cada um com **o que toca**, **quando está pronto** e
@@ -137,7 +137,7 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
 | F1 Fundo pintado | M2-04 a M2-10 | **marco A:** um PNG de fundo aparece no lugar do placeholder | 7/7 |
 | F2 Paralaxe e primeiro plano | M2-11 a M2-15 | **marco B:** camadas em movimento e à frente do player | 3/5 (M2-14 e M2-15 opcionais pendentes) |
 | F3 Profundidade (`baseline`) | M2-16 a M2-19 | player passa atrás de objeto alto | 4/4 |
-| F4 Hotspots | M2-20 a M2-25 | áreas invisíveis clicáveis e paredes invisíveis | 0/6 |
+| F4 Hotspots | M2-20 a M2-25 | áreas invisíveis clicáveis e paredes invisíveis | 1/6 |
 | F5 Ferramentas | M2-26 a M2-28 | editor/`--exec`/`--check` enxergam tudo | 0/3 |
 | F6 Playground | M2-29 a M2-33 | **marco C:** sala `stage` jogável e testada | 0/5 |
 | F7 Documentação e fechamento | M2-34 a M2-38 | docs, fuzz, verificação completa | 0/5 |
@@ -338,13 +338,23 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
 
 ### F4 — Hotspots
 
-- [ ] **M2-20 · M · Arg. não — Modelo, validação e `[hotspot]` no `.room`.**
+- [x] **M2-20 · M · Arg. não — Modelo, validação e `[hotspot]` no `.room`.**
   `SceneObject::hotspot`; `RoomFiles::load` aceita `[hotspot <id>]` (mesmo espaço de IDs dos
   objetos, `objectLines` compartilhado, chaves `bounds`, `type`, `collision`, `baseline`); chave de
   arte (`color`, `sprite.*`, `animation.*`) é erro com linha; `Room::validationIssue` recusa
   hotspot com animações. `save` escreve `[hotspot id]` quando `hotspot` e não tem clips.
   **Teste:** `testHotspotFiles` em `tests/EditorTests.cpp` (round-trip, ID repetido entre
   `[object]` e `[hotspot]`, chave de arte recusada com a linha).
+  Feito: `SceneObject::hotspot` no fim da struct (`false`). `RoomFiles::load` trata
+  `[hotspot <id>]` no mesmo ramo do `[object]` (mesmos `objectLines`, mesma seção `object.<id>`
+  para achar a linha da chave) e só liga `hotspot`; `color`, `sprite.*` e `animation.*`
+  (inclusive `animation.initial`) são recusadas na própria linha com
+  `"Hotspot nao aceita arte: <chave>"` (`ObjectFields::isArtKey`). `Room::validationIssue` recusa
+  hotspot com clips (`"Hotspot nao tem animacao: <id>"`, linha do cabeçalho), o que impede o `save`
+  de gravá-lo. `ObjectFields::write` pula as chaves de arte num hotspot: o bloco salvo tem
+  `bounds`, `type`, `collision` e, se definida, `baseline`. A cor de um hotspot é a padrão do
+  loader e não vai para o arquivo. `requireSameRoom` passou a comparar `hotspot`. Até a M2-21 o
+  hotspot ainda desenha o placeholder cinza.
 - [ ] **M2-21 · S · Arg. não — Render ignora hotspot.**
   `SceneRenderer`/`EntityRenderer::drawObject`: hotspot não entra na lista de desenho. **Teste:**
   `testHotspotDrawsNothing` (frame: nenhum pixel do placeholder, nem contorno, em cima do hotspot).

@@ -528,6 +528,7 @@ void requireSameRoom(const Room& a, const Room& b) {
         REQUIRE(left.initialAnimation == right.initialAnimation);
         REQUIRE(left.animations == right.animations);
         REQUIRE(left.baseline == right.baseline);
+        REQUIRE(left.hotspot == right.hotspot);
     }
 }
 
@@ -858,6 +859,106 @@ TEST_CASE("testObjectBaselineFiles") {
                                             sharedPlayerArt());
         REQUIRE(!result.room);
         REQUIRE(result.error == "Linha 2: Chave ou valor invalido: baseline");
+    }
+}
+
+// M2-20 (D2, D3): [hotspot <id>] is an object without art. It shares the objects' IDs, takes
+// bounds/type/collision/baseline, refuses the art keys on their own line and saves back as
+// [hotspot <id>] with only those keys.
+TEST_CASE("testHotspotFiles") {
+    const TempDirectory testDirectory("pointclick-hotspot-files");
+    const std::filesystem::path& directory = testDirectory.path();
+    const auto write = [&](const std::string& name, const std::string& text) {
+        const auto path = directory / name;
+        std::ofstream file(path, std::ios::binary);
+        file << text;
+        return path;
+    };
+    const auto errorOf = [&](const std::string& text) {
+        const auto result = RoomFiles::load(write("bad.room", text), sharedPlayerArt());
+        REQUIRE(!result.room);
+        return result.error;
+    };
+
+    // Round-trip: an object between two hotspots keeps its art; the hotspots keep none.
+    const std::string source = "[hotspot window]\n"
+                               "bounds = 400, 60, 160, 120\n"
+                               "\n[object table]\n"
+                               "bounds = 100, 400, 120, 80\n"
+                               "color = 10, 20, 30, 255\n"
+                               "\n[hotspot invisible_wall]\n"
+                               "bounds = 900, 300, 64, 200\n"
+                               "type = solid\n"
+                               "collision = 0, 150, 64, 50\n"
+                               "baseline = 180\n";
+    const auto loaded = RoomFiles::load(write("hotspots.room", source), sharedPlayerArt());
+    REQUIRE(loaded.room);
+    const Room& room = *loaded.room;
+    REQUIRE(room.scenery.size() == 3);
+    const SceneObject* window = room.findObject("window");
+    const SceneObject* table = room.findObject("table");
+    const SceneObject* wall = room.findObject("invisible_wall");
+    REQUIRE((window && table && wall));
+    REQUIRE((window->hotspot && wall->hotspot && !table->hotspot));
+    REQUIRE(window->animations.empty());
+    REQUIRE(window->type == SceneObjectType::decoration);
+    REQUIRE(wall->type == SceneObjectType::solid);
+    REQUIRE(wall->baseline == 180.0F);
+    REQUIRE(wall->collisionFootprint.y == 150.0F);
+
+    std::string error;
+    const auto savedPath = directory / "saved.room";
+    REQUIRE(RoomFiles::save(savedPath, room, error, sharedPlayerArt()));
+    const auto saved = TextFormat::readFile(savedPath);
+    REQUIRE(saved.text);
+    const std::string& text = *saved.text;
+    REQUIRE(text.find("\n[hotspot window]\nbounds = 400, 60, 160, 120\ntype = decoration\n"
+                      "collision = 0, 0, 0, 0\n\n[object table]\n")
+            != std::string::npos);
+    REQUIRE(text.find("\n[hotspot invisible_wall]\nbounds = 900, 300, 64, 200\ntype = solid\n"
+                      "collision = 0, 150, 64, 50\nbaseline = 180\n")
+            != std::string::npos);
+    REQUIRE(text.find("[object window]") == std::string::npos);
+    REQUIRE(text.find("color = 10, 20, 30, 255") != std::string::npos);
+    const auto reloaded = RoomFiles::load(savedPath, sharedPlayerArt());
+    REQUIRE(reloaded.room);
+    requireSameRoom(room, *reloaded.room);
+    REQUIRE(RoomFiles::save(savedPath, *reloaded.room, error, sharedPlayerArt()));
+    REQUIRE(TextFormat::readFile(savedPath).text == text);
+
+    // One space of IDs: a hotspot and an object with the same ID collide, in either order.
+    const std::string bounds = "bounds = 10, 10, 20, 20\n";
+    REQUIRE(errorOf("[object door]\n" + bounds + "[hotspot door]\n" + bounds)
+            == "Linha 3: ID de objeto invalido ou repetido");
+    REQUIRE(errorOf("[hotspot door]\n" + bounds + "[object door]\n" + bounds)
+            == "Linha 3: ID de objeto invalido ou repetido");
+    REQUIRE(errorOf("[hotspot door]\n" + bounds + "[hotspot door]\n" + bounds)
+            == "Linha 3: ID de objeto invalido ou repetido");
+    REQUIRE(errorOf("[hotspot bad id]\n" + bounds) == "Linha 1: ID de objeto invalido ou repetido");
+
+    // Art keys are refused on their own line, the valid ones included.
+    for (const char* key : {"color = 1, 2, 3, 255", "sprite.file = door.png",
+                            "animation.idle.file = door.png", "animation.initial = idle"}) {
+        INFO(key);
+        const std::string line(key);
+        REQUIRE(errorOf("[hotspot door]\n" + bounds + line + "\ntype = decoration\n")
+                == "Linha 3: Hotspot nao aceita arte: " + line.substr(0, line.find(' ')));
+    }
+    // The object rules hold, with the line of the key at fault.
+    REQUIRE(errorOf("[hotspot door]\nbounds = 10, 10, 20, 20\nbaseline = 21\n")
+            == "Linha 3: Baseline fora de 0 a altura do objeto: door");
+    REQUIRE(errorOf("[hotspot door]\nbounds = -1, 10, 20, 20\n")
+            == "Linha 2: Objeto fora da sala: door");
+    REQUIRE(errorOf("[hotspot door]\nbounds = 10, 10, 20, 20\ntype = solid\n")
+            == "Linha 1: Base de colisao invalida: door");
+
+    // Built in code: a hotspot with clips is not a valid room, so it is never saved.
+    {
+        Room invalid = room;
+        invalid.scenery[0].animations["idle"].file = "window.png";
+        REQUIRE(invalid.validationError() == "Hotspot nao tem animacao: window");
+        REQUIRE(!RoomFiles::save(savedPath, invalid, error, sharedPlayerArt()));
+        REQUIRE(error == "Hotspot nao tem animacao: window");
     }
 }
 

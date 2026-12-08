@@ -78,10 +78,15 @@ const ObjectField* ObjectFields::find(const std::string_view key) {
 void ObjectFields::write(std::ostream& out, const SceneObject& object) {
     for (const ObjectField& field : kFields) {
         if (field.omitted && field.omitted(object)) continue;
+        if (object.hotspot && isArtKey(field.key)) continue;
         out << field.key << " = ";
         field.write(out, object);
         out << '\n';
     }
+}
+
+bool ObjectFields::isArtKey(const std::string_view key) {
+    return key == "color" || key.starts_with("sprite.") || key.starts_with("animation.");
 }
 
 bool RoomFieldValues::numbers(std::string text, const std::span<float> values) {

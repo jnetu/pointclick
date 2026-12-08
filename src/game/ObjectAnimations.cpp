@@ -34,6 +34,10 @@ bool ObjectAnimations::play(const Room& room, const std::string_view objectId,
     const auto object = std::find_if(room.scenery.begin(), room.scenery.end(),
                                      [&](const SceneObject& item) { return item.id == objectId; });
     if (object == room.scenery.end()) { error = "Objeto desconhecido"; return false; }
+    if (object->hotspot) {
+        error = std::string(Room::hotspotAnimationError) + object->id;
+        return false;
+    }
     if (!findAnimation(object->animations, animation)) {
         error = "Animacao desconhecida para " + object->id;
         return false;

@@ -209,8 +209,8 @@ usam os padrões de `Room.hpp`; a arte do jogador vem de `assets/actors/player.a
 > as camadas `front` desenham por cima de objetos e player (M2-12) e camada fora da tela não é
 > desenhada (M2-13). A chave `baseline` do `[object]` já é lida, validada e gravada (M2-17)
 > e manda no picking e no ponto de chegada (M2-18), e o desenho ordena por ela (M2-19). O bloco
-> `[hotspot]` já é lido, validado e gravado (M2-20) e não desenha nada (M2-21); ainda não: o
-> comportamento de jogo é provado na M2-22. Quando cada parte ficar pronta, o texto "ainda não" some e o guia vira a referência final (M2-34).
+> `[hotspot]` já é lido, validado e gravado (M2-20) e não desenha nada (M2-21); no jogo ele
+> funciona como um objeto, com as ações de animação recusadas (M2-22). Quando cada parte ficar pronta, o texto "ainda não" some e o guia vira a referência final (M2-34).
 
 Hoje a sala é cor chapada com guias (`RoomBackdropRenderer`) e objeto sem sprite vira um
 retângulo colorido. O M2 troca isso por arte pintada, sem mudar nenhuma sala antiga.
@@ -569,7 +569,7 @@ gatilho entre colchetes, seguido por zero ou mais condições e um ou mais efeit
 | **Efeito** | `set_solid <objectId> <0\|1>` | Desativa (`0`) ou ativa (`1`) a colisão e reconstrói a navegação |
 | **Efeito** | `play_animation <objectId> <animName>` | Toca/reinicia um clip configurado no objeto. É do momento: ao sair e voltar da sala, ou ao carregar o save, o objeto volta ao estado guardado por `set_animation` (ou a `animation.initial`) |
 | **Efeito** | `set_animation <objectId> <animName>` | Toca o clip **e o guarda no progresso** como estado do objeto (porta que fica aberta). Ao voltar à sala ou carregar o save o objeto já aparece nesse clip, no último quadro se ele não repete (`loop = 0`), sem animar de novo. Vai para o `save.slot` (versão 3) |
-| **Efeito** | `wait_animation <objectId>` | Espera o clip atual do objeto terminar (clips com `loop` e imagens paradas, com `fps = 0`, não esperam) |
+| **Efeito** | `wait_animation <objectId>` | Espera o clip atual do objeto terminar (clips com `loop` e imagens paradas, com `fps = 0`, não esperam). As três ações de animação recusam um hotspot: `Hotspot nao tem animacao: <id>` |
 | **Efeito** | `walk_to <objectId>` | Anda até o ponto de aproximação do objeto e espera chegar |
 | **Efeito** | `face <left\|right\|up\|down>` | Vira o player parado para a direção (as mesmas de `PlayerPose`/`[spawn]`); parado, usa `idle_<direção>` se existir. Outra palavra é recusada com a linha (`Direcao invalida: ...`) |
 | **Efeito** | `wait <segundos>` | Espera um tempo (ex.: `wait 1.5`, sempre com ponto) |

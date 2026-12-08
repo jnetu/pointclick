@@ -99,6 +99,8 @@ struct Room {
     static constexpr std::string_view spawnIdError = "ID de spawn invalido ou repetido";
     static constexpr std::string_view objectIdError = "ID de objeto invalido ou repetido";
     static constexpr std::string_view layerIdError = "ID de camada invalido ou repetido";
+    // Followed by the hotspot's ID: the room, the .rules/.dlg animation effects and the editor.
+    static constexpr std::string_view hotspotAnimationError = "Hotspot nao tem animacao: ";
     // Largest layer size and parallax factor. 4 x maxDimension is what the widest room with
     // the fastest foreground needs to cover the screen (1280 + (8192 - 1280) * 4 < 32768).
     static constexpr float maxScrollFactor = 4.0F;

@@ -10,9 +10,16 @@
 namespace {
 using enum ArgType;
 
+// A hotspot never has clips (D3): say so instead of "unknown animation".
+std::string hotspotAnimationError(const SceneObject* target) {
+    if (!target || !target->hotspot) return {};
+    return std::string(Room::hotspotAnimationError) + target->id;
+}
+
 std::string validateObjectAnimation(const ActionArgs args, const Room* room) {
     if (!room) return {};
     const SceneObject* target = room->findObject(args[0]);
+    if (auto error = hotspotAnimationError(target); !error.empty()) return error;
     if (target && !findAnimation(target->animations, args[1])) {
         return "Animacao desconhecida '" + args[1] + "' no objeto: " + args[0];
     }
@@ -135,11 +142,14 @@ const EffectDescriptor kEffects[]{
          return kDone;
      },
      nullptr},
-    // Clips with loop = true never end, so waiting on them returns at once.
+    // Clips with loop = true never end, so waiting on them returns at once. On a hotspot it
+    // would always return at once too, so it is refused like play_animation.
     {"wait_animation",
      "Espera o clip atual do objeto terminar",
      {objectId},
-     nullptr,
+     [](const ActionArgs args, const Room* room) {
+         return room ? hotspotAnimationError(room->findObject(args[0])) : std::string{};
+     },
      [](const ActionArgs args, ActionContext& context) {
          return context.host.animationFinished(args[0]) ? kDone : kRunning;
      },

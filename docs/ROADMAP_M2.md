@@ -1,6 +1,6 @@
 # M2 — Fundo, camadas e hotspots: plano de execução
 
-**Data:** 14/11/2026 · **Origem:** `docs/ROADMAP.md`, seção 5 (M2) · **Estado:** em andamento; F0 e F1 feitas (M2-01 a M2-10), F2 com M2-11 a M2-13 feitas (M2-14 e M2-15 opcionais, decisão depois do marco B), F3 feita (M2-16 a M2-19), F4 com M2-20 e M2-21 feitas, próxima M2-22 ·
+**Data:** 14/11/2026 · **Origem:** `docs/ROADMAP.md`, seção 5 (M2) · **Estado:** em andamento; F0 e F1 feitas (M2-01 a M2-10), F2 com M2-11 a M2-13 feitas (M2-14 e M2-15 opcionais, decisão depois do marco B), F3 feita (M2-16 a M2-19), F4 com M2-20 a M2-22 feitas, próxima M2-23 ·
 **Tamanho:** 38 micro-tarefas, cerca de 6 a 9 dias de trabalho (S ≤ 1 h, M ≤ meio dia, L ≤ 1 dia).
 
 Este documento fatia o M2 em passos pequenos, cada um com **o que toca**, **quando está pronto** e
@@ -137,7 +137,7 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
 | F1 Fundo pintado | M2-04 a M2-10 | **marco A:** um PNG de fundo aparece no lugar do placeholder | 7/7 |
 | F2 Paralaxe e primeiro plano | M2-11 a M2-15 | **marco B:** camadas em movimento e à frente do player | 3/5 (M2-14 e M2-15 opcionais pendentes) |
 | F3 Profundidade (`baseline`) | M2-16 a M2-19 | player passa atrás de objeto alto | 4/4 |
-| F4 Hotspots | M2-20 a M2-25 | áreas invisíveis clicáveis e paredes invisíveis | 2/6 |
+| F4 Hotspots | M2-20 a M2-25 | áreas invisíveis clicáveis e paredes invisíveis | 3/6 |
 | F5 Ferramentas | M2-26 a M2-28 | editor/`--exec`/`--check` enxergam tudo | 0/3 |
 | F6 Playground | M2-29 a M2-33 | **marco C:** sala `stage` jogável e testada | 0/5 |
 | F7 Documentação e fechamento | M2-34 a M2-38 | docs, fuzz, verificação completa | 0/5 |
@@ -367,11 +367,25 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
   zero pixels diferentes; os mesmos retângulos como objetos mudam o frame (o teste os enxerga); e a
   chamada direta de `drawObject` não pinta nem o miolo nem o contorno. Mutações conferidas: sem a
   guarda do `EntityRenderer` falha a chamada direta; sem as duas falha também o frame.
-- [ ] **M2-22 · M · Arg. sim — Comportamento de jogo do hotspot.**
+- [x] **M2-22 · M · Arg. sim — Comportamento de jogo do hotspot.**
   `Scene::pick`, `walk_to`, `show_object`/`hide_object`, `set_solid`, regras e `[use_item item
   hotspot]` funcionam; hotspot `solid` bloqueia a rota; oculto não é escolhido. **Teste
   (`tests/GameTests.cpp`):** clicar no hotspot dispara a regra; `hide_object` o remove do picking;
   parede invisível desvia o caminho; `set_animation` num hotspot recusa com mensagem clara.
+  Feito sem delegar (toca o catálogo de ações). Picking, regras, `use_item`, `walk_to`,
+  `hide_object`/`show_object` e `set_solid` já funcionavam por serem `SceneObject` (D2): só foram
+  provados. A mudança de código são as recusas de animação: `Room::hotspotAnimationError`
+  (`"Hotspot nao tem animacao: <id>"`) é a mensagem única de `Room::validationIssue`, do
+  `validateObjectAnimation` (`play_animation`/`set_animation`, conferido **antes** do
+  `findAnimation`, que daria `"Animacao desconhecida ..."`) e do `ObjectAnimations::play` (o
+  `anim` do editor e `Game::playObjectAnimation`). `wait_animation` ganhou `validate`: num hotspot
+  ela sempre voltaria na hora (no-op silencioso), então é recusada também; num objeto comum sem
+  clips continua aceita, para não quebrar regras existentes. `testHotspotGameplay` cobre: picking
+  (o hotspot sem regra não é escolhido, como qualquer objeto), clique que anda e dispara `say` +
+  `set_flag`, travessia que passa por baixo da parede sem pisar na base, `walk_to` que para ao
+  alcance da parede (`isWithinInteractionReach`), `set_solid` 0/1, `use_item` com e sem o item,
+  `hide_object` tirando do picking e do `use_item`, hotspot sólido oculto liberando o chão, as três
+  ações de animação recusadas no `setInteractions` e o `playObjectAnimation` direto.
 - [ ] **M2-23 · M · Arg. não — `show hotspots` no editor.**
   `DebugViews` ganha `hotspots`; uma entrada em `kViewSwitches` (`show hotspots 0|1`) e o desenho
   (contorno + ID, e a cor diferente para oculto) em `src/debug/DebugOverlay.cpp`, **nunca** em

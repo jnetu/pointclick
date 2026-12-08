@@ -2448,3 +2448,145 @@ TEST_CASE("testBaselinePickingAndApproach") {
         REQUIRE(isWithinInteractionReach(room, key, session, {700.0F, 360.0F + reach - 0.5F}));
     }
 }
+
+// M2-22 (D2): a hotspot is a scene object in gameplay, only without art. Clicking it runs its
+// rule, use_item works, hide_object takes it out of picking, a solid hotspot is an invisible wall
+// the route goes around, walk_to stops at its approach point; animation effects are refused with
+// a message about the hotspot, play/set_animation and wait_animation alike.
+TEST_CASE("testHotspotGameplay") {
+    Room room = RoomPresets::firstRoom();
+    room.id = "gallery";
+    room.playerStart = {250.0F, 520.0F};
+    room.scenery = {
+        {{200.0F, 120.0F, 120.0F, 100.0F},
+         {180, 180, 180, 255},
+         SceneObjectType::decoration,
+         {},
+         "window",
+         {},
+         "idle"},
+        // Blocks the floor from 300 to 600; the way around is below it.
+        {{600.0F, 300.0F, 60.0F, 300.0F},
+         {180, 180, 180, 255},
+         SceneObjectType::solid,
+         {0.0F, 0.0F, 60.0F, 300.0F},
+         "invisible_wall",
+         {},
+         "idle"},
+    };
+    for (SceneObject& object : room.scenery) object.hotspot = true;
+    REQUIRE(room.validationError().empty());
+    const SDL_FRect windowBounds = room.scenery[0].bounds;
+    const SDL_FPoint windowCenter{windowBounds.x + windowBounds.w * 0.5F,
+                                  windowBounds.y + windowBounds.h * 0.5F};
+    const SDL_FRect wall = room.scenery[1].worldCollisionFootprint();
+    const SDL_FPoint insideWall{wall.x + wall.w * 0.5F, wall.y + wall.h * 0.5F};
+
+    const RoomInteractions rules{{
+        {.trigger = InteractionTrigger::interact("window"),
+         .conditions = {InteractionCondition::make("flag_set", {"window_seen"})},
+         .effects = {InteractionEffect::make("walk_to", {"invisible_wall"}),
+                     InteractionEffect::make("set_flag", {"at_wall"})}},
+        {.trigger = InteractionTrigger::interact("window"),
+         .effects = {InteractionEffect::make("say", {"Uma janela pintada."}),
+                     InteractionEffect::make("set_flag", {"window_seen"})}},
+        {.trigger = InteractionTrigger::useItem("brass_key", "window"),
+         .effects = {InteractionEffect::make("say", {"A chave quebrou o vidro."}),
+                     InteractionEffect::make("hide_object", {"window"})}},
+    }};
+    Game game(room);
+    game.setInteractions(rules);
+    const auto settle = [&] {
+        for (int i = 0; i < 1200 && (game.inCutscene() || game.scene().player().moving()); ++i) {
+            game.tick(0.05F);
+        }
+        REQUIRE((!game.inCutscene() && !game.scene().player().moving()));
+    };
+
+    // Picking: the window has rules; the wall has none and is not picked, like any object.
+    REQUIRE(game.scene().pick(windowCenter));
+    REQUIRE(game.scene().pick(windowCenter)->id == "window");
+    REQUIRE(!game.scene().pick(insideWall));
+
+    // Clicking the window walks there and runs its rule.
+    game.onClick(windowCenter);
+    for (int i = 0; i < 600 && game.scene().floatingText().text() != "Uma janela pintada."; ++i) {
+        game.tick(0.05F);
+    }
+    REQUIRE(game.scene().floatingText().text() == "Uma janela pintada.");
+    settle();
+    REQUIRE(game.session().hasFlag("window_seen"));
+
+    // The invisible wall blocks the floor, and a walk across goes around it.
+    REQUIRE(!game.scene().navigation().canStandAt(insideWall));
+    std::string error;
+    REQUIRE(game.teleportPlayer({250.0F, 450.0F}, error));
+    game.onClick({1000.0F, 450.0F});
+    REQUIRE(game.scene().player().moving());
+    bool wentBelow = false;
+    for (int i = 0; i < 1200 && game.scene().player().moving(); ++i) {
+        game.tick(0.05F);
+        const SDL_FPoint feet = game.scene().player().feet();
+        REQUIRE(!SDL_PointInRectFloat(&feet, &wall));
+        wentBelow = wentBelow || feet.y > wall.y + wall.h;
+    }
+    REQUIRE(wentBelow);
+    REQUIRE(near(game.scene().player().feet().x, 1000.0F));
+    REQUIRE(near(game.scene().player().feet().y, 450.0F));
+
+    // walk_to a solid hotspot stops within reach of it, outside the wall.
+    game.onClick(windowCenter);
+    settle();
+    REQUIRE(game.session().hasFlag("at_wall"));
+    const SDL_FPoint stop = game.scene().player().feet();
+    REQUIRE(!SDL_PointInRectFloat(&stop, &wall));
+    REQUIRE(isWithinInteractionReach(game.scene().room(), game.scene().room().scenery[1],
+                                     game.session(), stop));
+
+    // set_solid off frees the floor; on again blocks it.
+    game.changeSession([](SessionState& session) {
+        session.setObjectSolid("gallery", "invisible_wall", false);
+    });
+    REQUIRE(game.scene().navigation().canStandAt(insideWall));
+    game.changeSession([](SessionState& session) {
+        session.setObjectSolid("gallery", "invisible_wall", true);
+    });
+    REQUIRE(!game.scene().navigation().canStandAt(insideWall));
+
+    // use_item on the hotspot runs its rule; hide_object takes it out of picking.
+    REQUIRE(!game.useItemOnObject("brass_key", "window"));
+    game.changeSession([](SessionState& session) { session.addItem("brass_key"); });
+    REQUIRE(game.useItemOnObject("brass_key", "window"));
+    settle();
+    REQUIRE(!game.scene().isObjectVisible("window"));
+    REQUIRE(!game.scene().pick(windowCenter));
+    REQUIRE(!game.useItemOnObject("brass_key", "window"));
+    game.changeSession(
+            [](SessionState& session) { session.setObjectVisible("gallery", "window", true); });
+    REQUIRE(game.scene().pick(windowCenter));
+
+    // A hidden solid hotspot does not block the floor, as with any object.
+    game.changeSession([](SessionState& session) {
+        session.setObjectVisible("gallery", "invisible_wall", false);
+    });
+    REQUIRE(game.scene().navigation().canStandAt(insideWall));
+
+    // Animation effects on a hotspot are refused with a message about the hotspot, the three
+    // of them; on a missing object the message stays the old one.
+    for (const auto& [keyword, args] :
+         std::vector<std::pair<std::string, std::vector<std::string>>>{
+             {"set_animation", {"window", "open"}},
+             {"play_animation", {"window", "idle"}},
+             {"wait_animation", {"window"}}}) {
+        INFO(keyword);
+        const RoomInteractions bad{{
+            {.trigger = InteractionTrigger::interact("window"),
+             .effects = {InteractionEffect::make(keyword, args)}},
+        }};
+        REQUIRE(!game.setInteractions(bad, error));
+        REQUIRE(error == "Hotspot nao tem animacao: window");
+    }
+    // The editor's direct play says the same.
+    REQUIRE(!game.playObjectAnimation("window", "idle", true, error));
+    REQUIRE(error == "Hotspot nao tem animacao: window");
+}

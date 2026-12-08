@@ -1,6 +1,6 @@
 # M2 — Fundo, camadas e hotspots: plano de execução
 
-**Data:** 14/11/2026 · **Origem:** `docs/ROADMAP.md`, seção 5 (M2) · **Estado:** em andamento; F0 e F1 feitas (M2-01 a M2-10), F2 com M2-11 a M2-13 feitas (M2-14 e M2-15 opcionais, decisão depois do marco B), F3 feita (M2-16 a M2-19), F4 feita (M2-20 a M2-25), F5 com M2-26 feita, próxima M2-27 (opcional) ou M2-28 ·
+**Data:** 14/11/2026 · **Origem:** `docs/ROADMAP.md`, seção 5 (M2) · **Estado:** em andamento; F0 e F1 feitas (M2-01 a M2-10), F2 com M2-11 a M2-13 feitas (M2-14 e M2-15 opcionais, decisão depois do marco B), F3 feita (M2-16 a M2-19), F4 feita (M2-20 a M2-25), F5 com M2-26 e M2-27 feitas, próxima M2-28 (o caso na `stage` depende da M2-30) ·
 **Tamanho:** 38 micro-tarefas, cerca de 6 a 9 dias de trabalho (S ≤ 1 h, M ≤ meio dia, L ≤ 1 dia).
 
 Este documento fatia o M2 em passos pequenos, cada um com **o que toca**, **quando está pronto** e
@@ -138,7 +138,7 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
 | F2 Paralaxe e primeiro plano | M2-11 a M2-15 | **marco B:** camadas em movimento e à frente do player | 3/5 (M2-14 e M2-15 opcionais pendentes) |
 | F3 Profundidade (`baseline`) | M2-16 a M2-19 | player passa atrás de objeto alto | 4/4 |
 | F4 Hotspots | M2-20 a M2-25 | áreas invisíveis clicáveis e paredes invisíveis | 6/6 |
-| F5 Ferramentas | M2-26 a M2-28 | editor/`--exec`/`--check` enxergam tudo | 1/3 |
+| F5 Ferramentas | M2-26 a M2-28 | editor/`--exec`/`--check` enxergam tudo | 2/3 |
 | F6 Playground | M2-29 a M2-33 | **marco C:** sala `stage` jogável e testada | 0/5 |
 | F7 Documentação e fechamento | M2-34 a M2-38 | docs, fuzz, verificação completa | 0/5 |
 
@@ -460,10 +460,33 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
   recusado com `"Baseline fora de 0 a altura do objeto"` (o `size` não mexe na baseline e não há
   comando `baseline`; na própria altura passa), e `solid <hotspot> 1` com `collision` zerada é
   recusado com `"Hotspot solido sem collision"` (M2-25); com `base` antes, passa.
-- [ ] **M2-27 · M · Arg. não — (opcional) `show layers` e comando `layers`.**
+- [x] **M2-27 · M · Arg. não — (opcional) `show layers` e comando `layers`.**
   Visão que contorna cada camada com ID e fator na posição em que ela está sendo desenhada;
   comando `layers` lista id, plano, fator e tamanho. Um catálogo, duas entradas em `kCommands`/
   `kViewSwitches`. **Teste:** `testCommandCatalogHelp` cobre `help`; um caso por comando.
+  Feito. `layers` (uma entrada em `kCommands`): uma linha por camada na ordem do arquivo,
+  `<id>: <plano>, fator fx,fy, LxA [(sala)] em x,y` (tamanho desenhado, o da sala quando omitido;
+  `TextFormat::number`), `Sala sem camadas` sem nenhuma, `Use: layers` com argumento.
+  `show layers` (`DebugViews::layers` + `kViewSwitches`, descrição do `show` atualizada, travada
+  pelo `static_assert` da M2-23): `drawLayers` em `DebugOverlay.cpp` contorna cada camada em
+  `layerRect` (paralaxe incluída; fora da tela é pulada), `back` em lilás e `front` em laranja,
+  com `<id> <plano> x<fator>` no canto visível. **Desligada por padrão**, ao contrário das outras:
+  uma camada do tamanho da sala contorna a tela inteira. `testLayersCommandAndView` cobre o texto
+  exato, uso, sala sem camadas, a visão desligada por padrão e com o editor fechado, o contorno
+  de `back` e `front` na posição certa com a câmera em 0 e depois de rolar (a borda da `sky`
+  anda a metade da câmera); `testCommandCatalogHelp` passou a 23 comandos;
+  `testGameFrameHasNoDebugDrawing` proíbe as duas cores. Build `store` 15/15, sem texto da
+  visão nem do comando no binário.
+  Revisão: os rótulos de camadas que dividem o canto visível (toda camada em `position = 0, 0`,
+  como na `stage`) caíam todos em 4, 4, uns sobre os outros e colados no painel técnico
+  (`DiagnosticsOverlay`, 12, 12 a 456, 236, ligado por padrão). Agora empilham uma linha (12 px)
+  por camada, na ordem do arquivo, e, com o painel ligado, um canto que ele cobriria desce para
+  logo abaixo dele (o retângulo virou `DiagnosticsOverlay::kPanelRect`). `testLayerLabelsStack`
+  (quatro camadas em 0, 0) confere as quatro linhas, a cor de cada uma, o espaço entre elas e
+  nada dentro do painel, com o painel ligado e desligado; sem empilhar ou sem desviar do painel
+  ele falha. E `testGameFrameHasNoDebugDrawing` não tinha camada na sala: ganhou uma faixa
+  `front` sem PNG (o quadriculado prova que ela foi desenhada) longe dos pontos amostrados; só
+  `front`, porque uma `back` trocaria a parede procedural que o teste confere (D8).
 - [ ] **M2-28 · S · Arg. sim — `--exec` com camadas.**
   `--exec "layers" --exec state` roda num jogo novo e imprime a lista; `ctest`
   `pointclick_exec_*` ganha um caso com a sala `stage` (depois da M2-30). **Toca:**
@@ -527,7 +550,7 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
   Mover o M2 para a seção 3.1 (com a tabela de "como ficou" e os testes), atualizar o grafo da
   seção 7, o passo 4 da 4.4 e as dependências do M3/M4. Abrir, se valer, um item novo para o que
   ficou de fora (`show_layer` com save v4, hotspot poligonal) e para as opcionais não feitas
-  (M2-14, M2-15, M2-27).
+  (M2-14, M2-15).
 
 ---
 

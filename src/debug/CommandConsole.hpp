@@ -20,6 +20,9 @@ struct DebugViews {
     bool diagnostics = true; // technical readout, while the editor is active
     bool hint = true;        // how to open the editor, while it is closed
     bool hotspots = true;    // outline and ID of each [hotspot], while the editor is active
+    // Outline, ID, plane and factor of each [layer] where it is drawn, while the editor is
+    // active. Off by default: a room-sized layer outlines the whole screen.
+    bool layers = false;
 };
 
 // One command line run against the game: ok = the command did what it says; output is what

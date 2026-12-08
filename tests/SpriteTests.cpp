@@ -418,6 +418,16 @@ TEST_CASE("testGameFrameHasNoDebugDrawing") {
     hotspot.id = "invisible_wall";
     hotspot.hotspot = true;
     room.scenery.push_back(hotspot);
+    // And a small `front` layer (M2-27): LayerRenderer draws it, never its outline or label.
+    // No PNG: it draws the missing-art checkerboard, away from the wall and red_box samples.
+    // Only `front`: a `back` layer would replace the procedural wall sampled below (D8).
+    RoomLayer strip;
+    strip.id = "strip";
+    strip.plane = LayerPlane::front;
+    strip.position = {20.0F, 640.0F};
+    strip.size = {120.0F, 60.0F};
+    room.layers.push_back(strip);
+    REQUIRE(room.validationError().empty());
     Game game(room);
     game.onClick({900.0F, 600.0F});
     game.tick(0.05F);
@@ -439,6 +449,8 @@ TEST_CASE("testGameFrameHasNoDebugDrawing") {
         {96, 220, 230, 255},  // hotspot outline and ID
         {90, 130, 140, 255},  // hidden hotspot
         {255, 231, 116, 255}, // object IDs and collision bases in the editor
+        {214, 120, 255, 255}, // `back` layer outline (M2-27)
+        {255, 150, 90, 255},  // `front` layer outline
     };
     for (int y = 0; y < frame->h; ++y) {
         for (int x = 0; x < frame->w; ++x) {
@@ -454,6 +466,10 @@ TEST_CASE("testGameFrameHasNoDebugDrawing") {
     expectColor(pixel(frame, static_cast<int>(base.x + base.w * 0.5F),
                       static_cast<int>(base.y + base.h * 0.5F)),
                 solid.color.r, solid.color.g, solid.color.b);
+    // The front layer was drawn (its checkerboard), so the check above covered a layer too.
+    const SDL_Color inStrip = pixel(frame, 80, 670);
+    REQUIRE(((inStrip.r == 145 && inStrip.g == 0 && inStrip.b == 190)
+             || (inStrip.r == 10 && inStrip.g == 7 && inStrip.b == 17)));
     SDL_DestroySurface(frame);
     renderer.shutdown();
     SDL_DestroyWindow(window);

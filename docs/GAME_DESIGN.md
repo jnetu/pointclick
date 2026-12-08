@@ -75,6 +75,8 @@ mensagem e preservam o estado anterior.
 | `show diagnostics 0` | Oculta o painel técnico de posições |
 | `reload` | Relê os PNGs do disco (arte trocada com o jogo aberto); não altera a sala nem o progresso |
 | `show hotspots 0` | Oculta o contorno e o ID dos hotspots (a base de colisão dos sólidos continua) |
+| `show layers 1` | Contorna cada camada onde ela está sendo desenhada (paralaxe incluída), `back` em lilás e `front` em laranja, com id, plano e fator; desligada por padrão |
+| `layers` | Lista as camadas na ordem do arquivo: id, plano, fator, tamanho desenhado (`(sala)` quando omitido) e posição |
 | `show hint 0` | Oculta a dica "DEBUG / F1 / Select" exibida com o editor fechado (para capturas de tela limpas) |
 | `undo` | Desfaz a última edição/carregamento; uma chamada seguinte alterna os dois estados. Uma sala nova (`goto`, `change_room`, `newgame`) zera o histórico: não há o que desfazer nela |
 | `reset` | Restaura a sala como o jogo a carregou: a que estava ativa quando DEBUG foi aberto ou a última que entrou depois (`goto`, `change_room`, `newgame`). O progresso não é tocado |

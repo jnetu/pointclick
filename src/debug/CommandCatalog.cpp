@@ -1,5 +1,6 @@
 #include "debug/CommandCatalog.hpp"
 #include "content/RoomLibrary.hpp"
+#include "content/TextFormat.hpp"
 #include "debug/CommandConsole.hpp"
 #include "game/Game.hpp"
 #include "game/Identifier.hpp"
@@ -31,10 +32,9 @@ struct ViewSwitch {
     bool DebugViews::* enabled;
 };
 constexpr ViewSwitch kViewSwitches[]{
-    {"route", &DebugViews::route},
-    {"diagnostics", &DebugViews::diagnostics},
-    {"hint", &DebugViews::hint},
-    {"hotspots", &DebugViews::hotspots},
+    {"route", &DebugViews::route},   {"diagnostics", &DebugViews::diagnostics},
+    {"hint", &DebugViews::hint},     {"hotspots", &DebugViews::hotspots},
+    {"layers", &DebugViews::layers},
 };
 
 // ---- Room editing (definition; never the progress) ----
@@ -135,6 +135,25 @@ bool fileCommand(CommandContext& context) {
     }
     (void)context.console.reloadArt(); // the room's PNGs may have changed on disk too
     return context.done("Sala carregada: " + name + (spawn.empty() ? "" : " em " + spawn));
+}
+
+// One line per [layer], in file order (the drawing order): id, plane, scroll factor, the size
+// drawn (the room's when unset) and the position before the parallax shift.
+bool layersCommand(CommandContext& context) {
+    if (!finished(context.args)) return context.usage();
+    const Room& room = context.game.scene().room();
+    if (room.layers.empty()) return context.done("Sala sem camadas");
+    using TextFormat::number;
+    std::string text = "camadas: " + std::to_string(room.layers.size());
+    for (const RoomLayer& layer : room.layers) {
+        const SDL_FRect drawn = layerRect(layer, room, {0.0F, 0.0F});
+        const bool roomSized = layer.size.x == 0.0F && layer.size.y == 0.0F;
+        text += "\n" + layer.id + ": " + (layer.plane == LayerPlane::back ? "back" : "front")
+                + ", fator " + number(layer.scrollFactor.x) + "," + number(layer.scrollFactor.y)
+                + ", " + number(drawn.w) + "x" + number(drawn.h) + (roomSized ? " (sala)" : "")
+                + " em " + number(layer.position.x) + "," + number(layer.position.y);
+    }
+    return context.done(std::move(text));
 }
 
 bool reloadCommand(CommandContext& context) {
@@ -366,11 +385,12 @@ constexpr CommandDescriptor kCommands[]{
     {"solid", "solid <objeto> <0|1>", "Objeto solido (1) ou decoracao (0) na definicao",
      objectCommand},
     {"show", "show <visao> <0|1>",
-     "Liga/desliga uma visao de debug: route, diagnostics, hint, hotspots", showCommand},
+     "Liga/desliga uma visao de debug: route, diagnostics, hint, hotspots, layers", showCommand},
     {"save", "save <nome>.room", "Grava a sala editada na pasta das salas", fileCommand},
     {"load", "load <nome>.room [spawn]", "Carrega sala, .rules e .dlg do disco, no spawn",
      fileCommand},
     {"reload", "reload", "Rele os PNGs do disco sem mexer na sala", reloadCommand},
+    {"layers", "layers", "Lista as camadas: id, plano, fator, tamanho e posicao", layersCommand},
     {"undo", "undo", "Desfaz a ultima edicao aplicada", undoCommand},
     {"reset", "reset", "Volta a sala como o jogo a carregou (ou o editor a encontrou)",
      resetCommand},

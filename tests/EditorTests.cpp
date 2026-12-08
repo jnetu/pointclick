@@ -12,6 +12,7 @@
 #include "debug/CommandScript.hpp"
 #include "debug/DebugEditor.hpp"
 #include "debug/DebugOverlay.hpp"
+#include "debug/DiagnosticsOverlay.hpp"
 #include "game/Identifier.hpp"
 #include "game/Game.hpp"
 #include "graphics/Renderer.hpp"
@@ -1333,6 +1334,217 @@ TEST_CASE("testEditorLayersAndHotspots") {
     SDL_Quit();
 }
 
+// M2-27: `layers` lists each [layer] (id, plane, factor, size drawn, position) in file order, and
+// `show layers 1` outlines each one where it is drawn this frame, with its ID, plane and factor.
+// The view is off by default and draws nothing with the editor closed.
+TEST_CASE("testLayersCommandAndView") {
+    Room room = RoomPresets::firstRoom();
+    room.width = 2560.0F;
+    room.playerStart = {300.0F, 600.0F};
+    const auto layer = [](std::string id, const LayerPlane plane, const SDL_FPoint position,
+                          const SDL_FPoint size, const SDL_FPoint factor) {
+        RoomLayer made;
+        made.id = std::move(id);
+        made.plane = plane;
+        made.position = position;
+        made.size = size;
+        made.scrollFactor = factor;
+        return made;
+    };
+    room.layers = {
+        layer("ground", LayerPlane::back, {0.0F, 0.0F}, {0.0F, 0.0F}, {1.0F, 1.0F}),
+        layer("sky", LayerPlane::back, {100.0F, 50.0F}, {1000.0F, 600.0F}, {0.5F, 0.0F}),
+        layer("foliage", LayerPlane::front, {300.0F, 500.0F}, {200.0F, 100.0F}, {1.0F, 1.0F}),
+    };
+    REQUIRE(room.validationError().empty());
+
+    // The command: the same text for the same room, file order, room size when unset.
+    {
+        Game game(room);
+        CommandConsole console;
+        console.begin(game);
+        const CommandResult listed = console.execute("layers", game);
+        REQUIRE(listed.ok);
+        REQUIRE(listed.output
+                == "camadas: 3\n"
+                   "ground: back, fator 1,1, 2560x720 (sala) em 0,0\n"
+                   "sky: back, fator 0.5,0, 1000x600 em 100,50\n"
+                   "foliage: front, fator 1,1, 200x100 em 300,500");
+        REQUIRE(console.execute("layers sky", game).output == "Use: layers");
+        Game plain(RoomPresets::firstRoom());
+        const CommandResult none = console.execute("layers", plain);
+        REQUIRE((none.ok && none.output == "Sala sem camadas"));
+    }
+
+    // The view, in a frame.
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+    SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software");
+    REQUIRE(SDL_Init(SDL_INIT_VIDEO));
+    SDL_Window* window = SDL_CreateWindow("Layers view test", 1280, 720, SDL_WINDOW_HIDDEN);
+    REQUIRE(window);
+    Renderer renderer;
+    REQUIRE(renderer.initialize(window));
+    renderer.setSpriteRoot(std::filesystem::path(POINTCLICK_SOURCE_DIR) / "assets/sprites");
+    Game game(room);
+    DebugEditor editor;
+    const DebugOverlay overlay(editor);
+    renderer.addOverlay(&overlay);
+    const SDL_Color backColor{214, 120, 255, 255};
+    const SDL_Color frontColor{255, 150, 90, 255};
+    SDL_Surface* frame = nullptr;
+    const auto render = [&] {
+        if (frame) SDL_DestroySurface(frame);
+        renderer.render(game, 1.0F);
+        frame = SDL_RenderReadPixels(SDL_GetRenderer(window), nullptr);
+        REQUIRE(frame);
+    };
+    const auto is = [&](const float x, const float y, const SDL_Color target) {
+        SDL_Color color{};
+        REQUIRE(SDL_ReadSurfacePixel(frame, static_cast<int>(x), static_cast<int>(y), &color.r,
+                                     &color.g, &color.b, &color.a));
+        return color.r == target.r && color.g == target.g && color.b == target.b;
+    };
+    const auto camera = [&] { return game.scene().camera().interpolatedPosition(1.0F); };
+
+    // Closed editor, or active with the view off (default): no outline.
+    render();
+    REQUIRE((!is(100.0F, 300.0F, backColor) && !is(300.0F, 550.0F, frontColor)));
+    REQUIRE(editor.onTextInput("DEBUG", game));
+    REQUIRE(!editor.views().layers);
+    render();
+    REQUIRE((!is(100.0F, 300.0F, backColor) && !is(300.0F, 550.0F, frontColor)));
+
+    // On: each layer outlined where it is drawn (left of the panel, which starts at x = 724).
+    command(editor, game, "show layers 1");
+    REQUIRE((editor.views().layers && editor.status() == "layers: visivel"));
+    REQUIRE(camera().x == 0.0F);
+    render();
+    REQUIRE(is(100.0F, 300.0F, backColor));  // sky's left edge
+    REQUIRE(is(300.0F, 550.0F, frontColor)); // foliage's left edge
+    REQUIRE(!is(99.0F, 300.0F, backColor));
+
+    // The camera moves: sky follows half of it, so its right edge lands at 1100 - camera / 2.
+    std::string error;
+    REQUIRE(game.teleportPlayer({2400.0F, 600.0F}, error));
+    const float scrolled = camera().x;
+    REQUIRE(scrolled > 1000.0F);
+    const SDL_FRect sky = layerRect(room.layers[1], room, camera());
+    REQUIRE(sky.x + sky.w - 1.0F < 724.0F);
+    render();
+    REQUIRE(is(sky.x + sky.w - 1.0F, 300.0F, backColor));
+    REQUIRE(!is(100.0F, 300.0F, backColor)); // not where it was
+
+    // Off again, and closed with it on: nothing.
+    command(editor, game, "show layers 0");
+    REQUIRE(editor.status() == "layers: oculto");
+    render();
+    REQUIRE(!is(sky.x + sky.w - 1.0F, 300.0F, backColor));
+    command(editor, game, "show layers 1");
+    REQUIRE((editor.onToolAction(ToolAction::close, game) && !editor.active()));
+    render();
+    REQUIRE(!is(sky.x + sky.w - 1.0F, 300.0F, backColor));
+
+    SDL_DestroySurface(frame);
+    renderer.shutdown();
+    SDL_DestroyWindow(window);
+    SDL_Quit();
+}
+
+// M2-27 (follow-up): layers that share their visible corner (a `stage`-like room, every layer
+// at 0, 0) stack their labels one row apart in file order instead of drawing over each other;
+// with the readout on, that corner sits under it, so the stack moves to just below the panel.
+TEST_CASE("testLayerLabelsStack") {
+    Room room = RoomPresets::firstRoom();
+    room.width = 2560.0F;
+    const auto layer = [](std::string id, const LayerPlane plane, const SDL_FPoint size,
+                          const SDL_FPoint factor) {
+        RoomLayer made;
+        made.id = std::move(id);
+        made.plane = plane;
+        made.size = size;
+        made.scrollFactor = factor;
+        return made;
+    };
+    room.layers = {
+        layer("sky", LayerPlane::back, {1600.0F, 720.0F}, {0.2F, 0.0F}),
+        layer("hills", LayerPlane::back, {2048.0F, 720.0F}, {0.6F, 1.0F}),
+        layer("ground", LayerPlane::back, {0.0F, 0.0F}, {1.0F, 1.0F}),
+        layer("foliage", LayerPlane::front, {0.0F, 0.0F}, {1.3F, 1.0F}),
+    };
+    REQUIRE(room.validationError().empty());
+
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+    SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software");
+    REQUIRE(SDL_Init(SDL_INIT_VIDEO));
+    SDL_Window* window = SDL_CreateWindow("Layer labels test", 1280, 720, SDL_WINDOW_HIDDEN);
+    REQUIRE(window);
+    Renderer renderer;
+    REQUIRE(renderer.initialize(window));
+    renderer.setSpriteRoot(std::filesystem::path(POINTCLICK_SOURCE_DIR) / "assets/sprites");
+    Game game(room);
+    DebugEditor editor;
+    const DebugOverlay overlay(editor);
+    renderer.addOverlay(&overlay);
+    REQUIRE(editor.onTextInput("DEBUG", game));
+    command(editor, game, "show layers 1");
+    REQUIRE(game.scene().camera().position().x == 0.0F);
+
+    const SDL_Color backColor{214, 120, 255, 255};
+    const SDL_Color frontColor{255, 150, 90, 255};
+    SDL_Surface* frame = nullptr;
+    const auto render = [&] {
+        if (frame) SDL_DestroySurface(frame);
+        renderer.render(game, 1.0F);
+        frame = SDL_RenderReadPixels(SDL_GetRenderer(window), nullptr);
+        REQUIRE(frame);
+    };
+    // Label pixels of one colour in x [4, 4 + 100), y [top, top + h).
+    const auto count = [&](const float top, const float height, const SDL_Color target) {
+        int found = 0;
+        for (int y = static_cast<int>(top); y < static_cast<int>(top + height); ++y) {
+            for (int x = 4; x < 104; ++x) {
+                SDL_Color color{};
+                REQUIRE(SDL_ReadSurfacePixel(frame, x, y, &color.r, &color.g, &color.b, &color.a));
+                if (color.r == target.r && color.g == target.g && color.b == target.b) ++found;
+            }
+        }
+        return found;
+    };
+    // Four rows from `top`: sky, hills, ground in the back colour, foliage in the front one,
+    // each row holding its own label and nothing of the next.
+    const auto expectStack = [&](const float top) {
+        for (int row = 0; row < 4; ++row) {
+            INFO("linha " << row << " a partir de y = " << top);
+            const float rowTop = top + static_cast<float>(row) * 12.0F;
+            const bool front = row == 3;
+            REQUIRE(count(rowTop, 8.0F, front ? frontColor : backColor) > 0);
+            REQUIRE(count(rowTop, 8.0F, front ? backColor : frontColor) == 0);
+            REQUIRE(count(rowTop + 8.0F, 4.0F, backColor) + count(rowTop + 8.0F, 4.0F, frontColor)
+                    == 0); // the gap between rows
+        }
+    };
+
+    // Readout on (the editor's default): the shared corner (4, 4) is under it, so the stack
+    // starts just below the panel and nothing of it is drawn inside the panel.
+    REQUIRE(editor.views().diagnostics);
+    render();
+    const SDL_FRect panel = DiagnosticsOverlay::kPanelRect;
+    expectStack(panel.y + panel.h + 4.0F);
+    REQUIRE(count(4.0F, 8.0F, backColor) == 0);
+    REQUIRE(count(panel.y + 8.0F, panel.h - 16.0F, backColor) == 0);
+    REQUIRE(count(panel.y + 8.0F, panel.h - 16.0F, frontColor) == 0);
+
+    // Readout off: the stack starts at the corner itself.
+    command(editor, game, "show diagnostics 0");
+    render();
+    expectStack(4.0F);
+
+    SDL_DestroySurface(frame);
+    renderer.shutdown();
+    SDL_DestroyWindow(window);
+    SDL_Quit();
+}
+
 TEST_CASE("testDebugRendering") {
     SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
     SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software");
@@ -1374,9 +1586,9 @@ TEST_CASE("testDebugRendering") {
     command(editor, game, "show diagnostics 0");
     REQUIRE(!frameHas(readoutColor));
     command(editor, game, "show grade 1");
-    REQUIRE(editor.status() == "Use: show route|diagnostics|hint|hotspots 0/1");
+    REQUIRE(editor.status() == "Use: show route|diagnostics|hint|hotspots|layers 0/1");
     command(editor, game, "show route 2");
-    REQUIRE((editor.status() == "Use: show route|diagnostics|hint|hotspots 0/1"
+    REQUIRE((editor.status() == "Use: show route|diagnostics|hint|hotspots|layers 0/1"
              && !editor.views().route));
     command(editor, game, "show hint 0");
     REQUIRE((editor.onToolAction(ToolAction::close, game) && !editor.active()));
@@ -2929,12 +3141,12 @@ TEST_CASE("testCommandCatalogHelp") {
     }
     // The old commands and the F2 ones, under these names (`show` stays the debug views).
     for (const std::string_view name :
-         {"set",     "teleport", "move", "size",    "base",  "solid", "show", "save",
-          "load",    "reload",   "undo", "reset",   "flag",  "give",  "take", "showobj",
-          "hideobj", "use",      "goto", "newgame", "state", "help"}) {
+         {"set",     "teleport", "move", "size",    "base",  "solid", "show",  "save",
+          "load",    "reload",   "undo", "reset",   "flag",  "give",  "take",  "showobj",
+          "hideobj", "use",      "goto", "newgame", "state", "help",  "layers"}) {
         REQUIRE(names.contains(name));
     }
-    REQUIRE(names.size() == 22);
+    REQUIRE(names.size() == 23);
 
     const CommandResult unknownTopic = console.execute("help nope", game);
     REQUIRE((!unknownTopic.ok
@@ -3039,7 +3251,7 @@ TEST_CASE("testObjectVisibilityCommands") {
     REQUIRE(run("hideobj").output == "Use: hideobj <sala.objeto|objeto>");
     REQUIRE(run("showobj a b").output == "Use: showobj <sala.objeto|objeto>");
     // `show` is still the debug views: an object name there is a usage error.
-    REQUIRE(run("show red_box 0").output == "Use: show route|diagnostics|hint|hotspots 0/1");
+    REQUIRE(run("show red_box 0").output == "Use: show route|diagnostics|hint|hotspots|layers 0/1");
 
     CommandConsole withoutLibrary;
     REQUIRE(withoutLibrary.execute("hideobj gallery.plant", game).output

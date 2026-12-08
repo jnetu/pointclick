@@ -5,6 +5,7 @@
 #include "debug/DebugEditor.hpp"
 #include "game/Game.hpp"
 #include "game/World.hpp"
+#include "content/TextFormat.hpp"
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <string>
@@ -80,6 +81,48 @@ void drawHotspots(SDL_Renderer* renderer, const Scene& scene, const SDL_FPoint c
                                   object.id.c_str());
     }
 }
+
+// Each [layer] where it is drawn this frame (layerRect: the parallax shift included), `back` and
+// `front` in two colours, with "<id> <plane> x<factor>" inside its top-left corner on screen.
+// Layers often share that corner (every `position = 0, 0` layer lands on 4, 4): their labels
+// stack one row apart, in file order. With the readout on (`avoid`), a corner it would cover
+// moves to just below it.
+void drawLayers(SDL_Renderer* renderer, const Room& room, const SDL_FPoint cameraOffset,
+                const SDL_FRect* avoid) {
+    using TextFormat::number;
+    constexpr float kLabelRow = 12.0F;
+    struct Corner {
+        SDL_FPoint anchor;
+        int rows;
+    };
+    thread_local std::vector<Corner> corners;
+    corners.clear();
+    for (const RoomLayer& layer : room.layers) {
+        const bool back = layer.plane == LayerPlane::back;
+        if (back) {
+            SDL_SetRenderDrawColor(renderer, 214, 120, 255, 255);
+        } else {
+            SDL_SetRenderDrawColor(renderer, 255, 150, 90, 255);
+        }
+        const SDL_FRect rect = layerRect(layer, room, cameraOffset);
+        if (!World::intersectsViewport(rect)) continue;
+        SDL_RenderRect(renderer, &rect);
+        const std::string label = layer.id + (back ? " back x" : " front x")
+                                  + number(layer.scrollFactor.x) + ","
+                                  + number(layer.scrollFactor.y);
+        SDL_FPoint anchor{std::max(rect.x, 0.0F) + 4.0F, std::max(rect.y, 0.0F) + 4.0F};
+        if (avoid && anchor.x < avoid->x + avoid->w && anchor.y < avoid->y + avoid->h) {
+            anchor.y = avoid->y + avoid->h + 4.0F;
+        }
+        auto corner = std::ranges::find_if(corners, [&](const Corner& entry) {
+            return entry.anchor.x == anchor.x && entry.anchor.y == anchor.y;
+        });
+        if (corner == corners.end()) corner = corners.insert(corners.end(), {anchor, 0});
+        SDL_RenderDebugText(renderer, anchor.x,
+                            anchor.y + static_cast<float>(corner->rows++) * kLabelRow,
+                            label.c_str());
+    }
+}
 } // namespace
 
 void DebugOverlay::draw(SDL_Renderer* renderer, const Game& game,
@@ -100,6 +143,10 @@ void DebugOverlay::draw(SDL_Renderer* renderer, const Game& game,
     }
     if (editor.views().diagnostics) {
         DiagnosticsOverlay::draw(renderer, game.scene(), interpolation);
+    }
+    if (editor.views().layers) {
+        drawLayers(renderer, game.scene().room(), cameraOffset,
+                   editor.views().diagnostics ? &DiagnosticsOverlay::kPanelRect : nullptr);
     }
     // Before the collision bases, so a base that shares an edge with its hotspot stays on top.
     if (editor.views().hotspots) drawHotspots(renderer, game.scene(), cameraOffset);

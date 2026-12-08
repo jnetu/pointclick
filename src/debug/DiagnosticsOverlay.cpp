@@ -21,8 +21,8 @@ void DiagnosticsOverlay::draw(SDL_Renderer* renderer, const Scene& scene,
     SDL_GetRenderOutputSize(renderer, &outputWidth, &outputHeight);
     SDL_GetRenderLogicalPresentationRect(renderer, &viewport);
 
-    const SDL_FPoint panel{12.0F, 12.0F};
-    const SDL_FRect panelRect{panel.x, panel.y, 444.0F, 224.0F};
+    const SDL_FRect panelRect = kPanelRect;
+    const SDL_FPoint panel{panelRect.x, panelRect.y};
     SDL_SetRenderDrawColor(renderer, 9, 12, 19, 230);
     SDL_RenderFillRect(renderer, &panelRect);
     SDL_SetRenderDrawColor(renderer, 198, 215, 231, 255);

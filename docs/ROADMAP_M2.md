@@ -1,6 +1,6 @@
 # M2 — Fundo, camadas e hotspots: plano de execução
 
-**Data:** 14/11/2026 · **Origem:** `docs/ROADMAP.md`, seção 5 (M2) · **Estado:** em andamento; F0 e F1 feitas (M2-01 a M2-10), F2 com M2-11 a M2-13 feitas (M2-14 e M2-15 opcionais, decisão depois do marco B), F3 com M2-16 a M2-18 feitas, próxima M2-19 ·
+**Data:** 14/11/2026 · **Origem:** `docs/ROADMAP.md`, seção 5 (M2) · **Estado:** em andamento; F0 e F1 feitas (M2-01 a M2-10), F2 com M2-11 a M2-13 feitas (M2-14 e M2-15 opcionais, decisão depois do marco B), F3 feita (M2-16 a M2-19), próxima M2-20 ·
 **Tamanho:** 38 micro-tarefas, cerca de 6 a 9 dias de trabalho (S ≤ 1 h, M ≤ meio dia, L ≤ 1 dia).
 
 Este documento fatia o M2 em passos pequenos, cada um com **o que toca**, **quando está pronto** e
@@ -136,7 +136,7 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
 | F0 Preparação | M2-01 a M2-03 | rede de segurança e `ObjectFields` | 3/3 |
 | F1 Fundo pintado | M2-04 a M2-10 | **marco A:** um PNG de fundo aparece no lugar do placeholder | 7/7 |
 | F2 Paralaxe e primeiro plano | M2-11 a M2-15 | **marco B:** camadas em movimento e à frente do player | 3/5 (M2-14 e M2-15 opcionais pendentes) |
-| F3 Profundidade (`baseline`) | M2-16 a M2-19 | player passa atrás de objeto alto | 3/4 |
+| F3 Profundidade (`baseline`) | M2-16 a M2-19 | player passa atrás de objeto alto | 4/4 |
 | F4 Hotspots | M2-20 a M2-25 | áreas invisíveis clicáveis e paredes invisíveis | 0/6 |
 | F5 Ferramentas | M2-26 a M2-28 | editor/`--exec`/`--check` enxergam tudo | 0/3 |
 | F6 Playground | M2-29 a M2-33 | **marco C:** sala `stage` jogável e testada | 0/5 |
@@ -325,10 +325,16 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
   baseline, `clampDestination`, `setObjectSolid` alternando os ramos, os números da M2-02 sem
   baseline (e com `baseline = bounds.h`) e o alcance a partir do ponto novo e do antigo. Os testes
   da M2-02 passam sem alteração.
-- [ ] **M2-19 · M · Arg. sim — Frame: player atrás e na frente.**
+- [x] **M2-19 · M · Arg. sim — Frame: player atrás e na frente.**
   Player com `feet.y` acima da baseline do objeto aparece **atrás** (pixel do objeto sobre o
   player); abaixo, **na frente**. Empate mantém a regra do `stable_sort`. **Toca:**
   `tests/SpriteTests.cpp`.
+  Feito sem delegar (um arquivo só) e sem mudança de código: `SceneRenderer` já ordenava por
+  `depth()`. `testBaselineDrawOrderPixels` desenha um pilar sem clip (pé de `bounds` em 550,
+  baseline em 400) e conta os pixels do player visíveis dentro dele: pés em 380 → nenhum (atrás);
+  em 400 (empate) → player por cima, porque entra por último no `stable_sort`; em 450 → na frente;
+  e, sem a baseline, os mesmos pés em 450 voltam a ficar atrás (a mutação que tira a baseline do
+  `depth()` falha o teste).
 
 ### F4 — Hotspots
 

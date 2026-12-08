@@ -603,6 +603,80 @@ TEST_CASE("testDepthDrawOrderPixels") {
     SDL_Quit();
 }
 
+// M2-19: com `baseline`, o player passa atrás do objeto alto só enquanto os pés estiverem acima da
+// baseline (depth() = bounds.y + baseline), não do pé de bounds. No empate o player desenha por
+// cima: entra por último na lista do std::stable_sort de SceneRenderer.
+TEST_CASE("testBaselineDrawOrderPixels") {
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+    SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software");
+    REQUIRE(SDL_Init(SDL_INIT_VIDEO));
+    SDL_Window* window = SDL_CreateWindow("Baseline order test", 1280, 720, SDL_WINDOW_HIDDEN);
+    REQUIRE(window);
+    Renderer renderer;
+    REQUIRE(renderer.initialize(window));
+    renderer.setSpriteRoot(std::filesystem::path(POINTCLICK_SOURCE_DIR) / "assets/sprites");
+
+    Room room;
+    room.id = "baseline";
+    room.playerAnimations = sharedPlayerArt();
+    // Pilar alto sem clip: pé de bounds em 550, baseline em 150 + 250 = 400.
+    room.scenery = {
+        {{500.0F, 150.0F, 200.0F, 400.0F},
+         {40, 200, 40, 255},
+         SceneObjectType::decoration,
+         {},
+         "pillar",
+         {},
+         "idle",
+         250.0F},
+    };
+    const SceneObject& pillar = room.scenery[0];
+    REQUIRE(pillar.depth() == 400.0F);
+
+    // Pixels do player visíveis dentro do pilar: os de playerRect, dentro do pilar (sem a borda),
+    // que não têm a cor do pilar.
+    const auto playerPixelsOverPillar = [&](const SDL_FPoint feet) {
+        room.playerStart = feet;
+        const Game game(room);
+        REQUIRE(game.scene().camera().position().x == 0.0F);
+        const SDL_FRect playerRect = EntityRenderer::playerRect(
+                game.scene().room(), game.scene().player(), feet, {0.0F, 0.0F});
+        renderer.render(game, 1.0F);
+        SDL_Surface* frame = SDL_RenderReadPixels(SDL_GetRenderer(window), nullptr);
+        REQUIRE((frame && frame->w == 1280 && frame->h == 720));
+        const SDL_FRect inner{pillar.bounds.x + 2.0F, pillar.bounds.y + 2.0F,
+                              pillar.bounds.w - 4.0F, pillar.bounds.h - 4.0F};
+        SDL_FRect overlap{};
+        REQUIRE(SDL_GetRectIntersectionFloat(&playerRect, &inner, &overlap));
+        REQUIRE((overlap.w >= 8.0F && overlap.h >= 8.0F));
+        int count = 0;
+        for (int y = static_cast<int>(overlap.y); y < static_cast<int>(overlap.y + overlap.h);
+             ++y) {
+            for (int x = static_cast<int>(overlap.x); x < static_cast<int>(overlap.x + overlap.w);
+                 ++x) {
+                const SDL_Color color = pixel(frame, x, y);
+                if (color.r != 40 || color.g != 200 || color.b != 40) ++count;
+            }
+        }
+        SDL_DestroySurface(frame);
+        return count;
+    };
+
+    // Pés acima da baseline: o pilar cobre o player inteiro.
+    CHECK(playerPixelsOverPillar({600.0F, 380.0F}) == 0);
+    // Empate com a baseline: o player desenha por cima (regra do stable_sort).
+    CHECK(playerPixelsOverPillar({600.0F, 400.0F}) > 0);
+    // Abaixo da baseline e ainda acima do pé de bounds: sem baseline o pilar o cobriria.
+    CHECK(playerPixelsOverPillar({600.0F, 450.0F}) > 0);
+    // Sem baseline, os mesmos pés em 450 ficam atrás (depth() = 550): a baseline é que decide.
+    room.scenery[0].baseline.reset();
+    CHECK(playerPixelsOverPillar({600.0F, 450.0F}) == 0);
+
+    renderer.shutdown();
+    SDL_DestroyWindow(window);
+    SDL_Quit();
+}
+
 // M2-09 (D8): frames of a room with painted layers, drawn headless from a sheet written by
 // writeSheetPng (each layer cuts one 4x4 frame, so it is one flat colour). The room without
 // layers is testBackdropPixelsWithoutLayers (M2-02), unchanged; missing layer art is in

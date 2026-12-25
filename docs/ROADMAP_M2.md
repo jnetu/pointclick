@@ -1,6 +1,6 @@
 # M2 — Fundo, camadas e hotspots: plano de execução
 
-**Data:** 14/11/2026 · **Origem:** `docs/ROADMAP.md`, seção 5 (M2) · **Estado:** em andamento; F0 e F1 feitas (M2-01 a M2-10), F2 com M2-11 a M2-13 feitas (M2-14 e M2-15 opcionais, decisão depois do marco B), F3 feita (M2-16 a M2-19), F4 feita (M2-20 a M2-25), F5 feita (M2-26 a M2-28), F6 feita (M2-29 a M2-33, marco C), F7 com M2-34 e M2-35 feitas, próxima M2-36 ·
+**Data:** 14/11/2026 · **Origem:** `docs/ROADMAP.md`, seção 5 (M2) · **Estado:** em andamento; F0 e F1 feitas (M2-01 a M2-10), F2 com M2-11 a M2-13 feitas (M2-14 e M2-15 opcionais, decisão depois do marco B), F3 feita (M2-16 a M2-19), F4 feita (M2-20 a M2-25), F5 feita (M2-26 a M2-28), F6 feita (M2-29 a M2-33, marco C), F7 com M2-34 a M2-36 feitas, próxima M2-37 ·
 **Tamanho:** 38 micro-tarefas, cerca de 6 a 9 dias de trabalho (S ≤ 1 h, M ≤ meio dia, L ≤ 1 dia).
 
 Este documento fatia o M2 em passos pequenos, cada um com **o que toca**, **quando está pronto** e
@@ -140,7 +140,7 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
 | F4 Hotspots | M2-20 a M2-25 | áreas invisíveis clicáveis e paredes invisíveis | 6/6 |
 | F5 Ferramentas | M2-26 a M2-28 | editor/`--exec`/`--check` enxergam tudo | 3/3 |
 | F6 Playground | M2-29 a M2-33 | **marco C:** sala `stage` jogável e testada | 5/5 |
-| F7 Documentação e fechamento | M2-34 a M2-38 | docs, fuzz, verificação completa | 2/5 |
+| F7 Documentação e fechamento | M2-34 a M2-38 | docs, fuzz, verificação completa | 3/5 |
 
 ---
 
@@ -725,10 +725,21 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
   faltavam na lista. **Contrato conferido:** rota, contornos, IDs e painel técnico só são desenhados
   em `src/debug/`; em `graphics/`, `SDL_RenderDebugText` é só a fonte de reserva do
   `TextRenderer`; a build `store` não tem símbolo nem texto dessas visões. `ctest` 27/27 na `debug`.
-- [ ] **M2-36 · S · Arg. sim — Sementes do fuzz.**
+- [x] **M2-36 · S · Arg. sim — Sementes do fuzz.**
   `tests/fuzz/ParserFuzz.cpp` ganha sementes com `[layer]`, `[hotspot]`, `baseline`,
   `scroll_factor` com vírgula e valores absurdos. Rodar
   `./build/asan/pointclick_parser_fuzz 20000` sem crash nem relatório.
+  Feito em 25/12/2026. Três sementes novas, todas aceitas: `stage.room`, `stage.rules` (validada
+  contra a sala `stage`) e `first.room+layers`, com o que a `stage` não usa (corte `image.frame_*`,
+  `image.pixelated`, `image.flip_x`, `position` negativa, `size` numa camada `front`, `baseline` em
+  hotspot decorativo e em sólido com `collision`). O dicionário foi de 28 para 47 entradas:
+  cabeçalhos e chaves do M2 como linhas inteiras, eixo faltando ou zero, e os limites 4 e 32768 com
+  o valor logo acima; esses números também entram na troca de dígitos. **Resultado:** 20000
+  iterações por semente, com as sementes aleatórias 20261111 (padrão) e 7: 240.012 entradas em cada
+  (54.315 e 54.329 aceitas), "no crash", nenhum relatório do ASan/UBSan, nenhum "seed refused".
+  Nenhum defeito achado: `src/` não mudou e não há teste de regressão novo. `ctest` 27/27 na
+  `debug` e na `asan`. Só no macOS (AppleClang), e o fuzz cobre parser, validação e gravação, não o
+  desenho nem o `ArtCheck`.
 - [ ] **M2-37 · M · Arg. não — Verificação completa.**
   `debug`, `asan` e `store` verdes (a loja não deve ter nenhum símbolo de `show hotspots`:
   conferir com `nm`), `format-check`, `pointclick --rooms assets/rooms --check` sem `aviso:`, fuzz,

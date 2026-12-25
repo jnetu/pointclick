@@ -33,11 +33,12 @@ struct Seed {
     Format format;
     std::string name;
     std::string text;
-    std::size_t room = 0; // validates the rules/dialogues: 0 first, 1 gallery, 2 first + extras
+    // Index in `rooms`, validates the rules/dialogues: 0 first, 1 gallery, 2 first + extras, 3 stage.
+    std::size_t room = 0;
 };
 
-// Vocabulary added after the last manual fuzz: signed integers, facing, wildcards, flip_x,
-// set_animation and the version 3 save keys. The assets do not use all of it yet.
+// Vocabulary the first and gallery assets do not use: signed integers, `face`, wildcards,
+// flip_x, set_animation and the version 3 save keys.
 constexpr std::string_view kRulesExtras
         = "[interact *]\nflag_at_least knocks -3\nadd_flag knocks -1000000\nface left\n"
           "say \"Nada \\\"aqui\\\".\"\n\n[use_item * red_box]\nflag_equals knocks 999999\n"
@@ -50,6 +51,22 @@ constexpr std::string_view kRoomExtras
           "animation.open.file = p.png\nanimation.open.frame_width = 64\n"
           "animation.open.frame_height = 128\nanimation.open.frames = 6\nanimation.open.fps = 8\n"
           "animation.open.loop = 0\nanimation.open.flip_x = 1\n";
+// M2 vocabulary that stage.room does not use: a cut and pixelated `back` image, a negative position,
+// an explicit size on a `front` layer, a decorative hotspot with a baseline, a solid one with both
+// collision and baseline, and a plain object with a baseline. Every value is valid on purpose.
+constexpr std::string_view kRoomLayerExtras
+        = "\n[layer tiles]\nplane = back\nimage.file = cenario/tiles.png\nimage.pixelated = 1\n"
+          "image.frame_width = 160\nimage.frame_height = 90\nimage.columns = 4\n"
+          "image.first_frame = 2\nimage.margin_x = 1\nimage.margin_y = 1\n"
+          "image.spacing_x = 2\nimage.spacing_y = 2\nposition = -64.5, -32\n"
+          "size = 1600, 800\nscroll_factor = 0.25, 0\n\n"
+          "[layer leaves]\nplane = front\nimage.file = cenario/leaves.png\nimage.flip_x = 1\n"
+          "position = -200, 500\nsize = 1800, 220\nscroll_factor = 1.5, 1\n\n"
+          "[hotspot poster]\nbounds = 200, 60, 120, 90\ntype = decoration\nbaseline = 45.5\n\n"
+          "[hotspot fence]\nbounds = 600, 420, 80, 160\ntype = solid\n"
+          "collision = 0, 120, 80, 40\nbaseline = 140\n\n"
+          "[object column]\nbounds = 480, 200, 60, 260\ntype = solid\n"
+          "collision = 0, 230, 60, 30\nbaseline = 250\nsprite.file = cenario/column.png\n";
 // Belongs to [room], so it goes in front of the first player key of the shipped room.
 constexpr std::string_view kRoomPlayerExtra = "player.left.flip_x = 1\n";
 constexpr std::string_view kSaveSeed
@@ -59,8 +76,12 @@ constexpr std::string_view kSaveSeed
           "object.first.red_box.solid = 0\nobject.first.red_box.animation = open\n"
           "dialogue = gallery/mesa/gavetas\n";
 
-// Tokens spliced into the text: boundaries of every numeric field and pieces of the syntax.
-constexpr std::array<std::string_view, 28> kDictionary{"2147483647",
+// Tokens spliced into the text: boundaries of every numeric field and pieces of the syntax. The
+// numbers come first, because mutateOnce also swaps them for the digits it finds (kNumberCount). 4
+// and 32768 are Room::maxScrollFactor and Room::maxLayerSize, next to values just past them. The M2
+// keys carry their own line breaks, so they land as whole lines; some have one axis missing or zero.
+constexpr std::size_t kNumberCount = 16;
+constexpr std::array<std::string_view, 47> kDictionary{"2147483647",
                                                        "-2147483648",
                                                        "2147483648",
                                                        "-1",
@@ -71,6 +92,11 @@ constexpr std::array<std::string_view, 28> kDictionary{"2147483647",
                                                        "inf",
                                                        "0.0000001",
                                                        "99999999999999999999",
+                                                       "4",
+                                                       "4.0001",
+                                                       "32768",
+                                                       "32769",
+                                                       "-32768",
                                                        "+7",
                                                        "*",
                                                        "[",
@@ -87,7 +113,21 @@ constexpr std::array<std::string_view, 28> kDictionary{"2147483647",
                                                        "flip_x = 1",
                                                        "[use_item * *]",
                                                        "version = 4",
-                                                       "\t"};
+                                                       "\t",
+                                                       "\n[layer x]\n",
+                                                       "\n[hotspot x]\n",
+                                                       "\nplane = front\n",
+                                                       "\nbaseline = ",
+                                                       "\nbaseline = -1\n",
+                                                       "\nposition = -32768, 1e38\n",
+                                                       "\nsize = 32768, 32768\n",
+                                                       "\nsize = 32768, 0\n",
+                                                       "\nsize = 32768\n",
+                                                       "\nscroll_factor = 4, 0\n",
+                                                       "\nscroll_factor = 4.0001, -1\n",
+                                                       "\nscroll_factor = 4\n",
+                                                       "\nimage.pixelated = 1\n",
+                                                       "\nimage.frame_width = 8192\n"};
 
 using Random = std::mt19937; // same sequence on every platform for a given seed
 
@@ -138,7 +178,7 @@ void mutateOnce(Random& random, std::string& text, const std::string& other) {
         std::size_t begin = text.find_first_of("0123456789", at);
         if (begin == std::string::npos) break;
         const std::size_t end = std::min(text.find_first_not_of("0123456789.", begin), text.size());
-        text.replace(begin, end - begin, kDictionary[pick(random, 11)]);
+        text.replace(begin, end - begin, kDictionary[pick(random, kNumberCount)]);
         break;
     }
     default: { // line edits: duplicate, drop, swap, or bring a line from another seed file
@@ -236,7 +276,7 @@ int main(const int argc, char** argv) {
     const std::filesystem::path assets = std::filesystem::path(POINTCLICK_SOURCE_DIR) / "assets";
 
     std::vector<Seed> seeds;
-    for (const std::string_view name : {"first.room", "gallery.room"}) {
+    for (const std::string_view name : {"first.room", "gallery.room", "stage.room"}) {
         seeds.push_back({Format::room, std::string(name), readAsset(assets / "rooms" / name)});
     }
     std::string extendedRoom = seeds[0].text + std::string(kRoomExtras);
@@ -244,8 +284,12 @@ int main(const int argc, char** argv) {
         extendedRoom.insert(at, kRoomPlayerExtra);
     }
     seeds.push_back({Format::room, "first.room+extras", extendedRoom});
+    seeds.push_back(
+            {Format::room, "first.room+layers", seeds[0].text + std::string(kRoomLayerExtras)});
     seeds.push_back({Format::rules, "first.rules", readAsset(assets / "rooms/first.rules")});
     seeds.push_back({Format::rules, "gallery.rules", readAsset(assets / "rooms/gallery.rules"), 1});
+    // No animation effect on its hotspots: that is refused, so it would only reach the error path.
+    seeds.push_back({Format::rules, "stage.rules", readAsset(assets / "rooms/stage.rules"), 3});
     seeds.push_back({Format::rules, "extras.rules", std::string(kRulesExtras), 2});
     seeds.push_back({Format::dialogue, "gallery.dlg", readAsset(assets / "rooms/gallery.dlg"), 1});
     seeds.push_back({Format::actor, "player.actor", readAsset(assets / "actors/player.actor")});
@@ -256,10 +300,11 @@ int main(const int argc, char** argv) {
                                            .animations.value_or(AnimationSet{});
     const TempDirectory scratch("pointclick-fuzz");
     { std::ofstream(scratch.path() / "extended.room", std::ios::binary) << extendedRoom; }
-    const std::array<RoomLoadResult, 3> rooms{
+    const std::array<RoomLoadResult, 4> rooms{
         RoomFiles::load(assets / "rooms/first.room", &playerArt),
         RoomFiles::load(assets / "rooms/gallery.room", &playerArt),
-        RoomFiles::load(scratch.path() / "extended.room", &playerArt)};
+        RoomFiles::load(scratch.path() / "extended.room", &playerArt),
+        RoomFiles::load(assets / "rooms/stage.room", &playerArt)};
     for (const RoomLoadResult& loaded : rooms) {
         if (!loaded.room) {
             std::fprintf(stderr, "fuzz: sala de referencia recusada: %s\n", loaded.error.c_str());

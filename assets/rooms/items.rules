@@ -29,7 +29,13 @@ say "Peguei uma pena."
 take_item brass_key
 set_flag red_box_unlocked
 set_solid red_box 0
+show_object gem
 say "A chave abriu a caixa."
+
+[interact gem]
+give_item gem
+hide_object gem
+say "Peguei a gema."
 
 [interact red_box]
 flag_set red_box_unlocked

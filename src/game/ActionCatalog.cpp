@@ -26,6 +26,11 @@ std::string validateObjectAnimation(const ActionArgs args, const Room* room) {
     return {};
 }
 
+bool objectVisible(const std::string_view objectId, const SessionState& session, const Room& room) {
+    const SceneObject* object = room.findObject(objectId);
+    return object && session.isObjectVisible(room.id, *object);
+}
+
 constexpr ActionStatus kDone = ActionStatus::done;
 constexpr ActionStatus kRunning = ActionStatus::running;
 
@@ -94,7 +99,7 @@ const EffectDescriptor kEffects[]{
      {objectId},
      nullptr,
      [](const ActionArgs args, ActionContext& context) {
-         context.host.session().setObjectVisible(context.host.roomId(), args[0], false);
+         context.host.session().setObjectVisible(context.host.room().id, args[0], false);
          context.host.invalidateNavigation();
          return kDone;
      },
@@ -104,7 +109,7 @@ const EffectDescriptor kEffects[]{
      {objectId},
      nullptr,
      [](const ActionArgs args, ActionContext& context) {
-         context.host.session().setObjectVisible(context.host.roomId(), args[0], true);
+         context.host.session().setObjectVisible(context.host.room().id, args[0], true);
          context.host.invalidateNavigation();
          return kDone;
      },
@@ -114,7 +119,7 @@ const EffectDescriptor kEffects[]{
      {objectId, boolean},
      nullptr,
      [](const ActionArgs args, ActionContext& context) {
-         context.host.session().setObjectSolid(context.host.roomId(), args[0], args[1] == "1");
+         context.host.session().setObjectSolid(context.host.room().id, args[0], args[1] == "1");
          context.host.invalidateNavigation();
          return kDone;
      },
@@ -137,7 +142,7 @@ const EffectDescriptor kEffects[]{
      {objectId, animation},
      validateObjectAnimation,
      [](const ActionArgs args, ActionContext& context) {
-         context.host.session().setObjectAnimation(context.host.roomId(), args[0], args[1]);
+         context.host.session().setObjectAnimation(context.host.room().id, args[0], args[1]);
          context.host.playAnimation(args[0], args[1]);
          return kDone;
      },
@@ -210,39 +215,55 @@ const EffectDescriptor kEffects[]{
 };
 
 const ConditionDescriptor kConditions[]{
-    {"flag_set", "A flag esta ativa", {flagId},
-     [](const ActionArgs args, const SessionState& session, std::string_view) {
+    {"flag_set",
+     "A flag esta ativa",
+     {flagId},
+     [](const ActionArgs args, const SessionState& session, const Room&) {
          return session.hasFlag(args[0]);
      }},
-    {"flag_not_set", "A flag nao esta ativa", {flagId},
-     [](const ActionArgs args, const SessionState& session, std::string_view) {
+    {"flag_not_set",
+     "A flag nao esta ativa",
+     {flagId},
+     [](const ActionArgs args, const SessionState& session, const Room&) {
          return !session.hasFlag(args[0]);
      }},
-    {"flag_at_least", "O contador da flag e maior ou igual a <n>", {flagId, integer},
-     [](const ActionArgs args, const SessionState& session, std::string_view) {
+    {"flag_at_least",
+     "O contador da flag e maior ou igual a <n>",
+     {flagId, integer},
+     [](const ActionArgs args, const SessionState& session, const Room&) {
          int minimum = 0;
          return parseIntegerArgument(args[1], minimum) && session.flagValue(args[0]) >= minimum;
      }},
-    {"flag_equals", "O contador da flag e igual a <n> (ausente = 0)", {flagId, integer},
-     [](const ActionArgs args, const SessionState& session, std::string_view) {
+    {"flag_equals",
+     "O contador da flag e igual a <n> (ausente = 0)",
+     {flagId, integer},
+     [](const ActionArgs args, const SessionState& session, const Room&) {
          int expected = 0;
          return parseIntegerArgument(args[1], expected) && session.flagValue(args[0]) == expected;
      }},
-    {"has_item", "O item esta no inventario", {itemId},
-     [](const ActionArgs args, const SessionState& session, std::string_view) {
+    {"has_item",
+     "O item esta no inventario",
+     {itemId},
+     [](const ActionArgs args, const SessionState& session, const Room&) {
          return session.hasItem(args[0]);
      }},
-    {"lacks_item", "O item nao esta no inventario", {itemId},
-     [](const ActionArgs args, const SessionState& session, std::string_view) {
+    {"lacks_item",
+     "O item nao esta no inventario",
+     {itemId},
+     [](const ActionArgs args, const SessionState& session, const Room&) {
          return !session.hasItem(args[0]);
      }},
-    {"object_visible", "O objeto da sala esta visivel", {objectId},
-     [](const ActionArgs args, const SessionState& session, const std::string_view roomId) {
-         return session.isObjectVisible(roomId, args[0]);
+    {"object_visible",
+     "O objeto da sala esta visivel",
+     {objectId},
+     [](const ActionArgs args, const SessionState& session, const Room& room) {
+         return objectVisible(args[0], session, room);
      }},
-    {"object_hidden", "O objeto da sala esta oculto", {objectId},
-     [](const ActionArgs args, const SessionState& session, const std::string_view roomId) {
-         return !session.isObjectVisible(roomId, args[0]);
+    {"object_hidden",
+     "O objeto da sala esta oculto",
+     {objectId},
+     [](const ActionArgs args, const SessionState& session, const Room& room) {
+         return !objectVisible(args[0], session, room);
      }},
 };
 

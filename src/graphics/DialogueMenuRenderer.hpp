@@ -1,12 +1,16 @@
 #pragma once
 
-struct SDL_Renderer;
-class Game;
+#include "graphics/UiPainter.hpp"
+
 class DialogueMenu;
-class TextRenderer;
 
 // Draws the open dialogue choices in viewport space, using DialogueMenu's layout. Read only.
-namespace DialogueMenuRenderer {
-void draw(SDL_Renderer* renderer, TextRenderer& text, const Game& game,
-          const DialogueMenu& menu);
-}
+class DialogueMenuRenderer final : public UiPainter {
+public:
+    // The menu is not owned and must outlive the painter.
+    explicit DialogueMenuRenderer(const DialogueMenu& menu) : menu_(menu) {}
+    void draw(const UiFrame& frame) const override;
+
+private:
+    const DialogueMenu& menu_;
+};

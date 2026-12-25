@@ -75,7 +75,9 @@ public:
     [[nodiscard]] const std::optional<PendingInteraction>& pendingInteraction() const {
         return pendingInteraction_;
     }
+    // False for an ID the room does not have.
     [[nodiscard]] bool isObjectVisible(std::string_view objectId) const;
+    [[nodiscard]] bool isObjectVisible(const SceneObject& object) const;
     [[nodiscard]] bool isObjectSolid(const SceneObject& object) const;
     [[nodiscard]] const AnimationPlayback* objectAnimation(std::string_view objectId) const;
     // True when the object's current clip ended, loops forever, or does not exist.

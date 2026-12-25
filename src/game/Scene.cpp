@@ -156,7 +156,7 @@ bool Scene::playObjectAnimation(const std::string_view objectId,
 
 bool Scene::canResolve(const InteractionTrigger& trigger) const {
     const SceneObject* found = room_.findObject(trigger.objectId);
-    if (!found || !isObjectVisible(found->id)) {
+    if (!found || !isObjectVisible(*found)) {
         return false;
     }
     return trigger.kind != InteractionTriggerKind::useItem || session_.hasItem(trigger.itemId);
@@ -198,7 +198,7 @@ Scene::Approach Scene::approach(const InteractionTrigger& trigger) {
 
 bool Scene::walkToObject(const std::string_view objectId) {
     const SceneObject* object = room_.findObject(objectId);
-    if (!object || !isObjectVisible(object->id)) return false;
+    if (!object || !isObjectVisible(*object)) return false;
     const SDL_FPoint desired = interactionApproachPoint(room_, *object, session_);
     auto route = navigation_.findPathToNearestReachable(player_.feet(), desired);
     if (route.empty() || distance(route.back(), player_.feet()) <= kNoWalkDistance) return false;
@@ -249,7 +249,12 @@ void Scene::followPlayer(const float deltaSeconds) {
 }
 
 bool Scene::isObjectVisible(const std::string_view objectId) const {
-    return session_.isObjectVisible(room_.id, objectId);
+    const SceneObject* object = room_.findObject(objectId);
+    return object && isObjectVisible(*object);
+}
+
+bool Scene::isObjectVisible(const SceneObject& object) const {
+    return session_.isObjectVisible(room_.id, object);
 }
 
 bool Scene::isObjectSolid(const SceneObject& object) const {

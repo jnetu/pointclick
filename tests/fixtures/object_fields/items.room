@@ -49,6 +49,13 @@ color = 220, 74, 68, 255
 type = solid
 collision = 14, 92, 82, 33
 
+[object gem]
+bounds = 470, 585, 40, 30
+color = 90, 220, 230, 255
+type = decoration
+collision = 0, 0, 0, 0
+visible = 0
+
 [object statue]
 bounds = 650, 380, 90, 150
 color = 160, 160, 170, 255

@@ -29,6 +29,7 @@ constexpr double kMaximumFrameTime = 0.25;
 // The Game is created in initialize(), from the save or from first.room on disk.
 Application::Application(CommandLineOptions options)
         : options_(std::move(options)), roomDirectory_(options_.roomsDirectory) {
+    renderer_.addUi(UiLayer::cursor, &gamepadCursor_);
 #if POINTCLICK_TOOLS
     debugEditor_.setLibrary(library_);
     debugEditor_.setArtReloader([this] { renderer_.invalidateTextures(); });
@@ -119,6 +120,7 @@ bool Application::startGameplay(RoomBundle bundle, const SavedGame* save,
     else if (!spawnId.empty()) (void)game.placePlayerNear(entry->feet, entry->facing);
     gameplay_ = std::move(gameplay);
     inputRouter_.addUiConsumer(&gameplay_->dialogueMenu);
+    renderer_.addUi(UiLayer::menu, &gameplay_->dialogueMenuRenderer);
     return true;
 }
 
@@ -353,8 +355,7 @@ void Application::mainLoop() {
         const auto renderStep = showing && renderer_.vsyncActive() ? vsyncStep : limiterStep;
         if (currentTime >= nextRenderTime) {
             if (showing) {
-                renderer_.render(game, renderInterpolation_, &inputSystem_,
-                                 &gameplay_->dialogueMenu);
+                renderer_.render(game, renderInterpolation_);
             }
 
             nextRenderTime += renderStep;
@@ -373,7 +374,7 @@ bool Application::captureScreenshot() {
         game.tick(static_cast<float>(kTickSeconds));
         processGameEvents(); // a change_room on entry is followed, as in the loop
     }
-    renderer_.render(game, 1.0F, &inputSystem_, &gameplay_->dialogueMenu);
+    renderer_.render(game, 1.0F);
     SDL_Surface* image = SDL_RenderReadPixels(SDL_GetRenderer(window_), nullptr);
     if (!image) {
         SDL_Log("Could not read the frame: %s", SDL_GetError());

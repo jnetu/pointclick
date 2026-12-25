@@ -298,11 +298,16 @@ TEST_CASE("testWalkthroughItemsWildcardsAndCounters") {
             .expectLastLine("A chave não serve aqui.");                          // brass_key *
     play.use("feather", "statue").settle().expectLastLine("Isso não funciona."); // * *
     play.expectItems({"brass_key", "feather"}).expectObjectSolid("red_box", true);
+    // The gem starts hidden (`visible = 0`) and the opened box reveals it.
+    play.expectObjectVisible("gem", false);
     // The exact rule beats all three, wherever it is written.
     play.use("brass_key", "red_box").settle().expectLastLine("A chave abriu a caixa.");
     play.expectFlag("red_box_unlocked", 1)
             .expectObjectSolid("red_box", false)
             .expectItems({"feather"});
+    play.saveAndResume().expectObjectVisible("gem", true); // the reveal is progress
+    play.clickObject("gem").settle().expectLastLine("Peguei a gema.");
+    play.expectItems({"feather", "gem"}).expectObjectVisible("gem", false);
     // An exact interact rule whose condition fails falls to the next level; a passing one answers.
     play.clickObject("red_box").settle().expectLastLine("A caixa está aberta.");
     play.use("feather", "red_box").settle().expectLastLine("A caixa não abre com isso.");
@@ -330,8 +335,8 @@ TEST_CASE("testWalkthroughItemsWildcardsAndCounters") {
     play.clickObject("vault").settle().expectFlag("treasure", kMaxFlagValue);
     // Saturated progress is still a valid save, and comes back as it was.
     play.saveAndResume().expectRoom("items").expectFlag("treasure", kMaxFlagValue);
-    play.expectItems({"feather"}).expectObjectVisible("key_crate", false);
-    play.expectObjectSolid("red_box", false);
+    play.expectItems({"feather", "gem"}).expectObjectVisible("key_crate", false);
+    play.expectObjectSolid("red_box", false).expectObjectVisible("gem", false);
 }
 
 // The driver's own promises: the same steps always end in the same state at the same simulated

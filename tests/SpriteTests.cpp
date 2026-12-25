@@ -7,7 +7,9 @@
 #include "game/World.hpp"
 #include "graphics/EntityRenderer.hpp"
 #include "graphics/FontLibrary.hpp"
+#include "graphics/GamepadCursorRenderer.hpp"
 #include "graphics/LayerRenderer.hpp"
+#include "graphics/RenderOverlay.hpp"
 #include "graphics/Renderer.hpp"
 #include "graphics/SpriteLibrary.hpp"
 
@@ -1269,6 +1271,106 @@ TEST_CASE("testDoorPlaygroundFlipPixels") {
     expectSide(door, true, doorway);
     expectSide(twin, true, hinge);
     expectSide(twin, false, doorway);
+
+    renderer.shutdown();
+    SDL_DestroyWindow(window);
+    SDL_Quit();
+}
+
+// Renderer::addUi: the UiLayer decides who covers whom, whatever the registration order; the tools'
+// overlays stay under the cursor. An object with `visible = 0` draws nothing until it is shown.
+TEST_CASE("testUiPainterLayers") {
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+    SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software");
+    REQUIRE(SDL_Init(SDL_INIT_VIDEO));
+    SDL_Window* window = SDL_CreateWindow("UI layers", 1280, 720, SDL_WINDOW_HIDDEN);
+    REQUIRE(window);
+    Renderer renderer;
+    REQUIRE(renderer.initialize(window));
+
+    // Columns of 20 px: each painter covers its own and every one to its left, so column i shows
+    // the topmost of the painters i and up.
+    const auto fill = [](SDL_Renderer* target, const int columns, const Uint8 red) {
+        SDL_SetRenderDrawColor(target, red, 0, 0, 255);
+        const SDL_FRect rect{0.0F, 0.0F, 20.0F * static_cast<float>(columns), 20.0F};
+        SDL_RenderFillRect(target, &rect);
+    };
+    struct Painter final : UiPainter {
+        Painter(int count, Uint8 value, void (*paint)(SDL_Renderer*, int, Uint8))
+                : columns(count), red(value), fill(paint) {}
+        void draw(const UiFrame& frame) const override { fill(frame.renderer, columns, red); }
+        int columns;
+        Uint8 red;
+        void (*fill)(SDL_Renderer*, int, Uint8);
+    };
+    struct Overlay final : RenderOverlay {
+        explicit Overlay(void (*paint)(SDL_Renderer*, int, Uint8)) : fill(paint) {}
+        void draw(SDL_Renderer* target, const Game&, float) const override { fill(target, 2, 40); }
+        void (*fill)(SDL_Renderer*, int, Uint8);
+    };
+    const Painter hud(5, 10, fill);
+    const Painter firstMenu(4, 20, fill);
+    const Painter secondMenu(3, 30, fill);
+    const Overlay tools(fill);
+    const Painter cursor(1, 50, fill);
+    renderer.addUi(UiLayer::cursor, &cursor);
+    renderer.addUi(UiLayer::menu, &firstMenu);
+    renderer.addOverlay(&tools);
+    renderer.addUi(UiLayer::hud, &hud);
+    renderer.addUi(UiLayer::menu, &secondMenu);
+    renderer.addUi(UiLayer::menu, nullptr);
+    InputSystem input;
+    const GamepadCursorRenderer gamepadCursor(input);
+    renderer.addUi(UiLayer::cursor, &gamepadCursor);
+
+    Room room = RoomPresets::firstRoom();
+    room.scenery = {{{600.0F, 380.0F, 100.0F, 100.0F},
+                     {1, 200, 3, 255},
+                     SceneObjectType::decoration,
+                     {},
+                     "gem",
+                     {},
+                     "idle"}};
+    room.scenery[0].visible = false;
+    Game game(room);
+    const auto pixels = [&](const std::initializer_list<SDL_Point> points) {
+        renderer.render(game, 1.0F);
+        SDL_Surface* frame = SDL_RenderReadPixels(SDL_GetRenderer(window), nullptr);
+        REQUIRE(frame);
+        std::vector<SDL_Color> samples;
+        for (const SDL_Point point : points) {
+            SDL_Color color{};
+            REQUIRE(SDL_ReadSurfacePixel(frame, point.x, point.y, &color.r, &color.g, &color.b,
+                                         &color.a));
+            samples.push_back(color);
+        }
+        SDL_DestroySurface(frame);
+        return samples;
+    };
+    const auto columns = pixels({{10, 10}, {30, 10}, {50, 10}, {70, 10}, {90, 10}});
+    REQUIRE(columns[0].r == 50); // cursor, over the tools
+    REQUIRE(columns[1].r == 40); // tools, over the menus
+    REQUIRE(columns[2].r == 30); // the menu registered last
+    REQUIRE(columns[3].r == 20);
+    REQUIRE(columns[4].r == 10); // hud
+
+    // The gamepad's cursor draws only while the gamepad is the active device.
+    const auto isCursor = [](const SDL_Color color) {
+        return color.r == 255 && color.g == 240 && color.b == 168;
+    };
+    input.setCursorViewport({300.0F, 100.0F});
+    REQUIRE(!isCursor(pixels({{294, 100}})[0]));
+    SDL_Event press{};
+    press.type = SDL_EVENT_GAMEPAD_BUTTON_DOWN;
+    press.gbutton.button = SDL_GAMEPAD_BUTTON_SOUTH;
+    (void)input.translateEvent(press);
+    REQUIRE(isCursor(pixels({{294, 100}})[0]));
+
+    const auto isGem = [](const SDL_Color color) { return color.r == 1 && color.g == 200; };
+    REQUIRE(!isGem(pixels({{650, 430}})[0]));
+    game.changeSession(
+            [](SessionState& session) { session.setObjectVisible("first", "gem", true); });
+    REQUIRE(isGem(pixels({{650, 430}})[0]));
 
     renderer.shutdown();
     SDL_DestroyWindow(window);

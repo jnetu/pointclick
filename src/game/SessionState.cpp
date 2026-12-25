@@ -189,10 +189,14 @@ void SessionState::setObjectVisible(const std::string_view roomId,
     roomOverrides_[std::string(roomId)][std::string(objectId)].visible = visible;
 }
 
-bool SessionState::isObjectVisible(const std::string_view roomId,
-                                   const std::string_view objectId) const {
+std::optional<bool> SessionState::objectVisibleOverride(const std::string_view roomId,
+                                                        const std::string_view objectId) const {
     const ObjectStateOverride* state = findOverride(roomId, objectId);
-    return state && state->visible.has_value() ? *state->visible : true;
+    return state ? state->visible : std::nullopt;
+}
+
+bool SessionState::isObjectVisible(const std::string_view roomId, const SceneObject& object) const {
+    return objectVisibleOverride(roomId, object.id).value_or(object.visible);
 }
 
 void SessionState::setObjectSolid(const std::string_view roomId,
@@ -219,7 +223,7 @@ std::optional<bool> SessionState::objectSolidOverride(const std::string_view roo
 
 bool SessionState::isObjectSolid(const std::string_view roomId,
                                  const SceneObject& object) const {
-    if (!isObjectVisible(roomId, object.id)) {
+    if (!isObjectVisible(roomId, object)) {
         return false;
     }
     if (const auto overrideValue = objectSolidOverride(roomId, object.id)) {

@@ -140,7 +140,7 @@ sem tocar no save: `pointclick --rooms assets/rooms --room <sala> [spawn] --new-
 | `door` | `entry`, `near_door` | PNGs sintéticos: `play_animation`, `wait_animation`, `set_animation` (a porta fica aberta ao voltar e no save) e `flip_x` (a porta gêmea usa a mesma folha, espelhada) |
 | `lever` | (início) | sequência longa em cutscene: `face`, `say`, `wait`, `set_solid`, `walk_to`; clicar só pula a fala |
 | `talk` | (início) | diálogo com `once`, `goto`, condições e um `change_room items from_talk` dentro da conversa |
-| `items` | `from_talk` | pegar item, `[use_item brass_key red_box]`, as quatro curingas na ordem de especificidade e os contadores (`add_flag`, `flag_at_least`, o limite de ±1.000.000.000) |
+| `items` | `from_talk` | pegar item, `[use_item brass_key red_box]`, a gema que começa escondida (`visible = 0`) e aparece com `show_object`, as quatro curingas na ordem de especificidade e os contadores (`add_flag`, `flag_at_least`, o limite de ±1.000.000.000) |
 | `stage` | `west`, `east` | sala pintada de 2560 de largura: camadas `back` com paralaxe (`sky`, `hills`, `ground`) e `front` (`foliage`), o pilar com `baseline` que o player contorna por trás, e dois hotspots: a janela clicável e a cerca, uma parede invisível |
 
 Um exemplo do que a sala `door` mostra no `.room` (o mesmo clip, normal e espelhado):
@@ -348,6 +348,7 @@ Só as ações de animação (`play_animation`, `set_animation`, `wait_animation
 | `type` | `decoration` | `solid` bloqueia o chão (parede invisível); `decoration` não bloqueia |
 | `collision` | (nenhuma) | base de colisão relativa a `bounds`; obrigatória com `type = solid`. Num `decoration` só conta depois de um `set_solid <id> 1` (sem ela, a área inteira bloqueia) |
 | `baseline` | `bounds.h` | profundidade e ponto de chegada, como num objeto |
+| `visible` | `1` | `0` faz o hotspot [começar escondido](#objeto-que-começa-escondido-visible) |
 
 Um hotspot **recusa** `color`, `sprite.*` e `animation.*`, inclusive `animation.initial` (ele
 não desenha nada): `Linha N: Hotspot nao aceita arte: <chave>`. Os outros erros também nomeiam
@@ -546,6 +547,30 @@ ao canto superior esquerdo do objeto**. A base da mesa acima ocupa X=710,
 Y=490, largura=160 e altura=30. A parte superior continua visual: o personagem
 pode aparecer atrás dela. `type = decoration` desativa a colisão. Cada objeto
 tem um ID estável, como `mesa`, usado nos comandos e nas regras de interação.
+
+### Objeto que começa escondido (`visible`)
+
+`visible = 0` num `[object]` ou `[hotspot]` faz ele começar escondido: não é desenhado, não bloqueia
+o chão (mesmo com `type = solid`) e não recebe clique, até uma regra usar `show_object`. Sem a
+chave, ou com `visible = 1`, ele começa visível; qualquer outro valor é erro com a linha.
+
+```ini
+[object gem]
+bounds = 470,585,40,30
+color = 90,220,230,255
+visible = 0
+```
+
+```
+[use_item brass_key red_box]
+show_object gem
+say "A chave abriu a caixa."
+```
+
+A chave diz só como o objeto **começa**. Depois que um `show_object`/`hide_object` age sobre ele,
+vale o progresso da partida, inclusive ao voltar à sala e no save. Por isso, mudar `visible` no
+arquivo afeta um save antigo só se nenhuma regra mexeu naquele objeto ainda. O `save` do editor
+grava a chave apenas quando ela é `0`; `showobj`/`hideobj` mudam a partida, não o arquivo.
 
 ## Parâmetros e relações
 

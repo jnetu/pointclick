@@ -4,6 +4,7 @@
 
 #include <string_view>
 
+struct Room;
 class SessionState;
 
 // What scripted actions may ask of the running scene. Game implements it; tests can fake it.
@@ -13,7 +14,7 @@ public:
     virtual ~ScriptHost() = default;
 
     virtual SessionState& session() = 0;
-    [[nodiscard]] virtual std::string_view roomId() const = 0;
+    [[nodiscard]] virtual const Room& room() const = 0;
     // Session changes that affect collision; the host rebuilds navigation before walking.
     virtual void invalidateNavigation() = 0;
 

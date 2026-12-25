@@ -1,4 +1,5 @@
 #include "support/RoomPresets.hpp"
+#include "content/InteractionFiles.hpp"
 #include "content/RoomFiles.hpp"
 #include "content/RoomLibrary.hpp"
 #include "content/SaveFiles.hpp"
@@ -1579,7 +1580,7 @@ TEST_CASE("testSaveRoundTrip") {
     REQUIRE(restored.snapshot() == session.snapshot());
     REQUIRE((!restored.hasFlag("antiga") && restored.flagValue("visitas") == 3));
     REQUIRE(restored.items() == session.items());
-    REQUIRE(!restored.isObjectVisible("first", "red_box"));
+    REQUIRE(restored.objectVisibleOverride("first", "red_box") == false);
     REQUIRE(restored.objectSolidOverride("gallery", "porta") == std::optional<bool>(true));
     REQUIRE(!restored.objectSolidOverride("gallery", "cofre"));
     REQUIRE(restored.dialogueChoiceTaken("gallery", "mesa", "gavetas"));
@@ -2453,6 +2454,76 @@ TEST_CASE("testBaselinePickingAndApproach") {
 // rule, use_item works, hide_object takes it out of picking, a solid hotspot is an invisible wall
 // the route goes around, walk_to stops at its approach point; animation effects are refused with
 // a message about the hotspot, play/set_animation and wait_animation alike.
+// `visible = 0`: the room declares the object hidden, the session's override wins over it, and
+// revealing it is progress (kept by room changes and by the save, still version 3).
+TEST_CASE("testObjectStartsHidden") {
+    Room room = RoomPresets::firstRoom();
+    room.playerStart = {300.0F, 520.0F};
+    room.scenery = {{{600.0F, 380.0F, 100.0F, 160.0F},
+                     {180, 180, 180, 255},
+                     SceneObjectType::solid,
+                     {0.0F, 120.0F, 100.0F, 40.0F},
+                     "crate",
+                     {},
+                     "idle"}};
+    room.scenery[0].visible = false;
+    const SDL_FPoint onCrate{650.0F, 400.0F};
+    const SDL_FPoint base{650.0F, 520.0F};
+    RoomInteractions rules;
+    const auto parsed = InteractionFiles::parse("[interact crate]\nobject_hidden crate\n"
+                                                "set_flag wrong\n\n[interact crate]\n"
+                                                "object_visible crate\nset_flag seen\n",
+                                                &room);
+    REQUIRE(parsed.interactions);
+    std::string error;
+
+    Game game(room);
+    REQUIRE(game.setInteractions(*parsed.interactions, error));
+    const auto hidden = [&] {
+        const SceneObject& crate = *game.scene().room().findObject("crate");
+        return !game.scene().isObjectVisible("crate") && !game.scene().isObjectSolid(crate)
+               && game.scene().pick(onCrate) == nullptr
+               && game.scene().navigation().canStandAt(base);
+    };
+    REQUIRE(hidden());
+    REQUIRE(!game.session().objectVisibleOverride("first", "crate"));
+    REQUIRE(game.session().snapshot().objects.empty()); // the definition is not progress
+    REQUIRE(!game.scene().isObjectVisible("nobody"));
+
+    // Revealed: drawn, solid and clickable, with the navigation rebuilt.
+    const auto show = [](const bool visible) {
+        return [visible](SessionState& session) {
+            session.setObjectVisible("first", "crate", visible);
+        };
+    };
+    game.changeSession(show(true));
+    REQUIRE(game.scene().isObjectVisible("crate"));
+    REQUIRE(!game.scene().navigation().canStandAt(base));
+    REQUIRE(game.scene().pick(onCrate) != nullptr);
+    game.onClick(onCrate);
+    for (int i = 0; i < 200; ++i) game.tick(0.05F);
+    REQUIRE((game.session().hasFlag("seen") && !game.session().hasFlag("wrong")));
+
+    // Loading the room again and editing it live keep the reveal; so does the save.
+    REQUIRE(game.applyRoom(room, true, error));
+    REQUIRE(game.scene().isObjectVisible("crate"));
+    REQUIRE(game.applyRoom(room, false, error));
+    REQUIRE(game.scene().isObjectVisible("crate"));
+    const std::string text = SaveFiles::serialize(game.savedGame());
+    REQUIRE(text.find("version = 3\n") != std::string::npos);
+    REQUIRE(text.find("object.first.crate.visible = 1\n") != std::string::npos);
+    const SaveLoadResult saved = SaveFiles::parse(text);
+    REQUIRE(saved.save);
+    SessionState restored;
+    REQUIRE(restored.restore(saved.save->session, error));
+    REQUIRE(Game(room, restored).scene().isObjectVisible("crate"));
+    // Progress from before the room had the key: no override, so the room decides.
+    REQUIRE(!Game(room, SessionState{}).scene().isObjectVisible("crate"));
+
+    game.changeSession(show(false));
+    REQUIRE(hidden());
+}
+
 TEST_CASE("testHotspotGameplay") {
     Room room = RoomPresets::firstRoom();
     room.id = "gallery";

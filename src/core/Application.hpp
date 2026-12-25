@@ -5,6 +5,8 @@
 #include "core/CommandLine.hpp"
 #include "game/Autosave.hpp"
 #include "game/Game.hpp"
+#include "graphics/DialogueMenuRenderer.hpp"
+#include "graphics/GamepadCursorRenderer.hpp"
 #include "graphics/Renderer.hpp"
 #include "input/InputRouter.hpp"
 #include "input/InputSystem.hpp"
@@ -69,6 +71,7 @@ private:
             : game(std::move(room), std::move(progress)), dialogueMenu(game, text) {}
         Game game;
         DialogueMenu dialogueMenu;
+        DialogueMenuRenderer dialogueMenuRenderer{dialogueMenu};
     };
 
     RoomLibrary library_;
@@ -85,6 +88,7 @@ private:
     DebugOverlay debugOverlay_{debugEditor_};
 #endif
     InputSystem inputSystem_;
+    GamepadCursorRenderer gamepadCursor_{inputSystem_};
     InputRouter inputRouter_;
     float renderInterpolation_ = 1.0F;
     bool running_ = false;

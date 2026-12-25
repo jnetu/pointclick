@@ -63,9 +63,8 @@ InteractionCondition InteractionCondition::make(const std::string_view keyword,
     return {condition, std::move(args)};
 }
 
-bool InteractionCondition::evaluate(const SessionState& session,
-                                    const std::string_view roomId) const {
-    return condition && condition->evaluate(args, session, roomId);
+bool InteractionCondition::evaluate(const SessionState& session, const Room& room) const {
+    return condition && condition->evaluate(args, session, room);
 }
 
 std::string InteractionCondition::validationError(const Room* room) const {
@@ -123,7 +122,7 @@ bool RoomInteractions::hasRulesForObject(const std::string_view objectId) const 
 
 const InteractionRule* RoomInteractions::findMatchingRule(const InteractionTrigger& trigger,
                                                           const SessionState& session,
-                                                          const std::string_view roomId) const {
+                                                          const Room& room) const {
     // The most specific level wins regardless of file order; within a level, the first rule
     // whose conditions hold. A specific rule whose conditions fail falls through to wildcards.
     for (int level = 0; level <= InteractionTrigger::maxWildcardLevel; ++level) {
@@ -131,11 +130,11 @@ const InteractionRule* RoomInteractions::findMatchingRule(const InteractionTrigg
             if (rule.trigger.wildcardLevel() != level || !rule.trigger.matches(trigger)) {
                 continue;
             }
-            const bool allConditionsMet = std::all_of(
-                    rule.conditions.begin(), rule.conditions.end(),
-                    [&](const InteractionCondition& condition) {
-                        return condition.evaluate(session, roomId);
-                    });
+            const bool allConditionsMet = std::all_of(rule.conditions.begin(),
+                                                      rule.conditions.end(),
+                                                      [&](const InteractionCondition& condition) {
+                                                          return condition.evaluate(session, room);
+                                                      });
             if (allConditionsMet) {
                 return &rule;
             }
@@ -167,7 +166,7 @@ const SceneObject* pickInteractiveObject(const Room& room,
     const SceneObject* best = nullptr;
     float bestDepth = -std::numeric_limits<float>::infinity();
     for (const SceneObject& object : room.scenery) {
-        if (!session.isObjectVisible(room.id, object.id)) continue;
+        if (!session.isObjectVisible(room.id, object)) continue;
         if (!interactions.hasRulesForObject(object.id)) continue;
         if (!SDL_PointInRectFloat(&worldPoint, &object.bounds)) continue;
         // SceneRenderer uses std::stable_sort by ascending depth(); later equal-depth

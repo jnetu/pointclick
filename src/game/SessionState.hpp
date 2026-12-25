@@ -86,7 +86,10 @@ public:
 
     // Per-room object overrides (visibility for pickups, solidity for doors/puzzles).
     void setObjectVisible(std::string_view roomId, std::string_view objectId, bool visible);
-    [[nodiscard]] bool isObjectVisible(std::string_view roomId, std::string_view objectId) const;
+    // What show_object/hide_object left; empty = the room's own `visible` decides.
+    [[nodiscard]] std::optional<bool> objectVisibleOverride(std::string_view roomId,
+                                                            std::string_view objectId) const;
+    [[nodiscard]] bool isObjectVisible(std::string_view roomId, const SceneObject& object) const;
 
     void setObjectSolid(std::string_view roomId, std::string_view objectId, bool solid);
     void clearObjectSolidOverride(std::string_view roomId, std::string_view objectId);

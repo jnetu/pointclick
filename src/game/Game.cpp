@@ -11,7 +11,7 @@ public:
     explicit Host(Game& game) : game_(game) {}
 
     SessionState& session() override { return game_.session_; }
-    std::string_view roomId() const override { return game_.scene_.room().id; }
+    const Room& room() const override { return game_.scene_.room(); }
     void invalidateNavigation() override { game_.navigationDirty_ = true; }
 
     void say(const std::string_view text) override {
@@ -146,8 +146,8 @@ bool Game::resolveInteraction(const InteractionTrigger& trigger) {
     if (!scene_.canResolve(trigger)) {
         return false;
     }
-    const InteractionRule* rule =
-            scene_.interactions().findMatchingRule(trigger, session_, scene_.room().id);
+    const InteractionRule* rule = scene_.interactions().findMatchingRule(trigger, session_,
+                                                                         scene_.room());
     if (!rule) {
         return false;
     }

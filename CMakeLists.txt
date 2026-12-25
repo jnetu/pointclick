@@ -106,6 +106,7 @@ add_library(pointclick_graphics STATIC
         src/graphics/SpriteLibrary.cpp
         src/graphics/DialogueMenuRenderer.cpp
         src/graphics/FontLibrary.cpp
+        src/graphics/GamepadCursorRenderer.cpp
         src/graphics/SpeechRenderer.cpp
         src/graphics/TextRenderer.cpp)
 target_link_libraries(pointclick_graphics PUBLIC pointclick_ui PRIVATE SDL3_ttf::SDL3_ttf)

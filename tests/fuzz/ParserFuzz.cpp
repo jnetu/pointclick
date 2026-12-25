@@ -50,7 +50,7 @@ constexpr std::string_view kRoomExtras
           "bounds = 100, 300, 64, 128\nanimation.initial = idle\nanimation.idle.file = p.png\n"
           "animation.open.file = p.png\nanimation.open.frame_width = 64\n"
           "animation.open.frame_height = 128\nanimation.open.frames = 6\nanimation.open.fps = 8\n"
-          "animation.open.loop = 0\nanimation.open.flip_x = 1\n";
+          "animation.open.loop = 0\nanimation.open.flip_x = 1\nvisible = 0\n";
 // M2 vocabulary that stage.room does not use: a cut and pixelated `back` image, a negative position,
 // an explicit size on a `front` layer, a decorative hotspot with a baseline, a solid one with both
 // collision and baseline, and a plain object with a baseline. Every value is valid on purpose.
@@ -81,7 +81,7 @@ constexpr std::string_view kSaveSeed
 // and 32768 are Room::maxScrollFactor and Room::maxLayerSize, next to values just past them. The M2
 // keys carry their own line breaks, so they land as whole lines; some have one axis missing or zero.
 constexpr std::size_t kNumberCount = 16;
-constexpr std::array<std::string_view, 47> kDictionary{"2147483647",
+constexpr std::array<std::string_view, 48> kDictionary{"2147483647",
                                                        "-2147483648",
                                                        "2147483648",
                                                        "-1",
@@ -118,6 +118,7 @@ constexpr std::array<std::string_view, 47> kDictionary{"2147483647",
                                                        "\n[hotspot x]\n",
                                                        "\nplane = front\n",
                                                        "\nbaseline = ",
+                                                       "\nvisible = 0\n",
                                                        "\nbaseline = -1\n",
                                                        "\nposition = -32768, 1e38\n",
                                                        "\nsize = 32768, 32768\n",

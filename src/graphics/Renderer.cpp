@@ -1,10 +1,12 @@
 #include "graphics/Renderer.hpp"
 #include "graphics/SceneRenderer.hpp"
 #include "graphics/RenderOverlay.hpp"
-#include "graphics/DialogueMenuRenderer.hpp"
+#include "graphics/UiPainter.hpp"
 #include "game/World.hpp"
 #include "game/Game.hpp"
 #include <SDL3/SDL.h>
+
+#include <algorithm>
 
 bool Renderer::initialize(SDL_Window* window) {
     window_ = window;
@@ -86,12 +88,17 @@ bool Renderer::containsViewportPoint(const SDL_FPoint viewportPoint) {
     return World::containsViewportPoint(viewportPoint);
 }
 
+void Renderer::addUi(const UiLayer layer, const UiPainter* painter) {
+    if (painter == nullptr) return;
+    const auto after = std::ranges::upper_bound(uis_, layer, {}, &UiEntry::layer);
+    uis_.insert(after, {layer, painter});
+}
+
 void Renderer::addOverlay(const RenderOverlay* overlay) {
     if (overlay != nullptr) overlays_.push_back(overlay);
 }
 
-void Renderer::render(const Game& game, const float interpolation,
-                      const InputSystem* input, const DialogueMenu* dialogueMenu) {
+void Renderer::render(const Game& game, const float interpolation) {
     SDL_SetRenderDrawColor(renderer_, 8, 10, 16, 255);
     SDL_RenderClear(renderer_);
     // Edits bump roomRevision but reuse the same files: keep the cache. A different room
@@ -103,19 +110,11 @@ void Renderer::render(const Game& game, const float interpolation,
     text_.beginFrame();
     SceneRenderer::draw(renderer_, sprites_, game.scene(), interpolation);
     speech_.draw(text_, game.scene(), interpolation);
-    if (dialogueMenu) DialogueMenuRenderer::draw(renderer_, text_, game, *dialogueMenu);
+    const UiFrame frame{renderer_, text_, game, interpolation};
+    const auto cursors = std::ranges::lower_bound(uis_, UiLayer::cursor, {}, &UiEntry::layer);
+    for (auto ui = uis_.begin(); ui != cursors; ++ui) ui->painter->draw(frame);
     for (const RenderOverlay* overlay : overlays_) overlay->draw(renderer_, game, interpolation);
-    if (input && input->activeDevice() == InputDevice::gamepad) {
-        const SDL_FPoint cursor = input->cursorViewport();
-        SDL_SetRenderDrawColor(renderer_, 12, 18, 28, 220);
-        const SDL_FRect centerBox{cursor.x - 2.0F, cursor.y - 2.0F, 5.0F, 5.0F};
-        SDL_RenderFillRect(renderer_, &centerBox);
-        SDL_SetRenderDrawColor(renderer_, 255, 240, 168, 255);
-        SDL_RenderLine(renderer_, cursor.x - 10.0F, cursor.y, cursor.x - 3.0F, cursor.y);
-        SDL_RenderLine(renderer_, cursor.x + 3.0F, cursor.y, cursor.x + 10.0F, cursor.y);
-        SDL_RenderLine(renderer_, cursor.x, cursor.y - 10.0F, cursor.x, cursor.y - 3.0F);
-        SDL_RenderLine(renderer_, cursor.x, cursor.y + 3.0F, cursor.x, cursor.y + 10.0F);
-    }
+    for (auto ui = cursors; ui != uis_.end(); ++ui) ui->painter->draw(frame);
     SDL_RenderPresent(renderer_);
 }
 

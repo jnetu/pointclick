@@ -16,6 +16,7 @@
 #include "debug/EditorParameters.hpp"
 #include "game/Identifier.hpp"
 #include "game/Game.hpp"
+#include "graphics/DialogueMenuRenderer.hpp"
 #include "graphics/Renderer.hpp"
 #include "input/InputRouter.hpp"
 #include "input/InputSystem.hpp"
@@ -531,6 +532,7 @@ void requireSameRoom(const Room& a, const Room& b) {
         REQUIRE(left.animations == right.animations);
         REQUIRE(left.baseline == right.baseline);
         REQUIRE(left.hotspot == right.hotspot);
+        REQUIRE(left.visible == right.visible);
     }
 }
 
@@ -862,6 +864,44 @@ TEST_CASE("testObjectBaselineFiles") {
         REQUIRE(!result.room);
         REQUIRE(result.error == "Linha 2: Chave ou valor invalido: baseline");
     }
+}
+
+// `visible = 0|1` in [object] and [hotspot]: how the object starts. Only the hidden one is written,
+// so rooms from before the key save unchanged, and nothing but 0 or 1 is taken.
+TEST_CASE("testObjectVisibleFiles") {
+    const TempDirectory testDirectory("pointclick-object-visible");
+    const auto path = testDirectory.path() / "visible.room";
+    const auto load = [&](const std::string& text) {
+        { std::ofstream(path, std::ios::binary) << text; }
+        return RoomFiles::load(path, sharedPlayerArt());
+    };
+    for (const std::string header : {"[object gem]\n", "[hotspot gem]\n"}) {
+        INFO(header);
+        for (const std::string line : {"", "visible = 1\n", "visible = 0\n"}) {
+            INFO(line);
+            const auto loaded = load(header + "bounds = 100, 400, 40, 30\n" + line);
+            REQUIRE(loaded.room);
+            const bool hidden = line == "visible = 0\n";
+            REQUIRE(loaded.room->scenery.back().visible == !hidden);
+            std::string error;
+            const auto saved = testDirectory.path() / "saved.room";
+            REQUIRE(RoomFiles::save(saved, *loaded.room, error, sharedPlayerArt()));
+            const auto text = TextFormat::readFile(saved);
+            REQUIRE(text.text);
+            REQUIRE((text.text->find("\nvisible = 0\n") != std::string::npos) == hidden);
+            REQUIRE(text.text->find("visible = 1") == std::string::npos);
+            const auto reloaded = RoomFiles::load(saved, sharedPlayerArt());
+            REQUIRE(reloaded.room);
+            requireSameRoom(*loaded.room, *reloaded.room);
+        }
+    }
+    for (const std::string value : {"2", "-1", "true", "0.0", "0 1", ""}) {
+        INFO(value);
+        const auto refused = load("[object gem]\nbounds = 100, 400, 40, 30\nvisible = " + value);
+        REQUIRE(!refused.room);
+        REQUIRE(refused.error == "Linha 3: Chave ou valor invalido: visible");
+    }
+    REQUIRE(load("[room]\nvisible = 0\n").error == "Linha 2: Chave ou valor invalido: visible");
 }
 
 // M2-20 (D2, D3): [hotspot <id>] is an object without art. It shares the objects' IDs, takes
@@ -1744,7 +1784,7 @@ TEST_CASE("testDebugRendering") {
     for (const auto res : resolutions) {
         REQUIRE(SDL_SetWindowSize(window, res.w, res.h));
         SDL_PumpEvents();
-        renderer.render(game, 1.0F, nullptr);
+        renderer.render(game, 1.0F);
 
         SDL_FRect presentation{};
         REQUIRE(SDL_GetRenderLogicalPresentationRect(SDL_GetRenderer(window), &presentation));
@@ -1782,7 +1822,7 @@ TEST_CASE("testDebugRendering") {
     REQUIRE(std::abs(game.scene().camera().position().x - 910.0F) < 0.01F);
     REQUIRE(SDL_SetWindowSize(window, 3440, 1440));
     SDL_PumpEvents();
-    renderer.render(game, 1.0F, nullptr);
+    renderer.render(game, 1.0F);
 
     SDL_FPoint ultrawideBar{};
     REQUIRE(renderer.windowToViewport(10.0F, 720.0F, ultrawideBar));
@@ -1838,7 +1878,7 @@ TEST_CASE("testMultiplatformInputAndRouting") {
     panorama.playerStart = {1550.0F, 520.0F}; // Camera snaps to x = 910 (1550 - 640).
     Game game(panorama);
     REQUIRE(std::abs(game.scene().camera().position().x - 910.0F) < 0.01F);
-    renderer.render(game, 1.0F, nullptr);
+    renderer.render(game, 1.0F);
 
     DebugEditor editor;
     InputSystem input;
@@ -2254,7 +2294,7 @@ TEST_CASE("testEditorPreservesSessionState") {
     Renderer renderer;
     REQUIRE(renderer.initialize(window));
 
-    renderer.render(game, 1.0F, nullptr);
+    renderer.render(game, 1.0F);
     SDL_Surface* hiddenFrame = SDL_RenderReadPixels(SDL_GetRenderer(window), nullptr);
     REQUIRE(hiddenFrame);
     REQUIRE(!surfaceContainsColor(hiddenFrame, pickupColor));
@@ -2263,7 +2303,7 @@ TEST_CASE("testEditorPreservesSessionState") {
     game.changeSession([&](SessionState& session) {
         session.setObjectVisible(game.scene().room().id, "magenta_gem", true);
     });
-    renderer.render(game, 1.0F, nullptr);
+    renderer.render(game, 1.0F);
     SDL_Surface* shownFrame = SDL_RenderReadPixels(SDL_GetRenderer(window), nullptr);
     REQUIRE(shownFrame);
     REQUIRE(surfaceContainsColor(shownFrame, pickupColor));
@@ -2791,7 +2831,9 @@ TEST_CASE("testDialogueMenuInput") {
     REQUIRE(window);
     Renderer renderer;
     REQUIRE(renderer.initialize(window));
-    renderer.render(game, 1.0F, nullptr, &menu);
+    const DialogueMenuRenderer menuRenderer(menu);
+    renderer.addUi(UiLayer::menu, &menuRenderer);
+    renderer.render(game, 1.0F);
     SDL_Surface* pixels = SDL_RenderReadPixels(SDL_GetRenderer(window), nullptr);
     REQUIRE(pixels);
     if (const char* capture = std::getenv("POINTCLICK_DIALOGUE_CAPTURE")) {
@@ -3344,7 +3386,7 @@ TEST_CASE("testObjectVisibilityCommands") {
 
     // Another room, checked against its file.
     result = run("hideobj gallery.plant");
-    REQUIRE((result.ok && !game.session().isObjectVisible("gallery", "plant")));
+    REQUIRE((result.ok && game.session().objectVisibleOverride("gallery", "plant") == false));
     REQUIRE(run("hideobj gallery.nope").output == "Objeto desconhecido: gallery.nope");
     REQUIRE(run("hideobj nope").output == "Objeto desconhecido: first.nope");
     result = run("showobj nowhere.lamp");

@@ -40,6 +40,22 @@ assets/rooms --check`. Windows/MSVC e Linux continuam **sem prova** e agora sem 
 prova automática; o que ficou em aberto está na seção 3.3. Os presets, o fuzz e
 `POINTCLICK_WARNINGS_AS_ERRORS` seguem no projeto.
 
+**Atualização de 25/12/2026:** o **M2 (fundo, camadas e hotspots) foi concluído** e passou para a
+seção 3.1; o que ficou de fora está na seção 5. Verificação final sobre `5c2d178`, com os três
+presets compilados do zero (Apple clang 21, SDL3 3.4.20, SDL3_ttf 3.2.2), sem nenhum `warning:`:
+debug 27/27, ASan + UBSan 27/27 sem relatório, loja 16/16; 121 `TEST_CASE` (80 na loja). O binário
+da loja (649 KB) não tem símbolo nem texto das ferramentas, `--check` dá 8 salas, 0 erros e 0
+avisos, e o fuzz fez 240.012 entradas sem crash. Os formatos ganharam só chaves opcionais e o save
+continua na versão 3. Tudo só no macOS; Windows, Linux e celular seguem sem prova (3.3).
+
+**Segunda atualização de 25/12/2026:** antes de abrir o M3, dois itens foram fechados sobre
+`5c2d178` e passaram para a seção 3.1: **F9** (objeto que começa escondido, `visible = 0`) e **D13**
+(registro de UIs no `Renderer`). O plano do M3 está em [`ROADMAP_M3.md`](ROADMAP_M3.md), já com as
+decisões de toque longo e de *hover*. Cinco achados do fechamento do M2 ganharam lugar nas tarefas em
+que são resolvidos: M1 (falas longas), M5 (rota velha e troca de sala triplicada), M6 (`wait`) e M9
+(PNG acima de 4096 px). Presets do zero, sem `warning:`: debug 27/27, ASan + UBSan 27/27, loja 16/16;
+124 `TEST_CASE` (82 na loja); fuzz com 480.024 entradas sem crash; save na versão 3.
+
 Este projeto é a **engine**; história, personagens e música ficam nos jogos construídos sobre
 ela. Aqui só entram mecânicas e *playgrounds* pequenos para testá-las. As listas abaixo seguem
 esse recorte.
@@ -94,15 +110,16 @@ o `ARCHITECTURE.md` atrás do catálogo e da ordem das regras curinga (D9) e os 
 e `.dlg` (D12).
 
 **Onde uma feature nova ainda espalha edições** (o que mais importa para o objetivo de "entrar sem
-mexer em tantos arquivos"; nada disso mudou desde a revisão anterior):
+mexer em tantos arquivos"; ✅ marca o que já foi resolvido):
 
 | Ponto | Hoje exige tocar | Proposta |
 | --- | --- | --- |
-| Gatilho novo (`look`, `talk`, `on_enter`) | enum `InteractionTriggerKind`, `InteractionTrigger::matches`/`wildcardLevel`, `if/else` em `InteractionFiles::parse` ([linhas 62-78](../src/content/InteractionFiles.cpp)) e em `save`, método novo em `Game` | `TriggerCatalog` no modelo do `ActionCatalog` (palavra-chave + assinatura tipada) |
-| Campo novo de objeto (`name`, `approach`, `baseline`) | cadeia de `if` em `RoomFiles::load` ([linhas 147-162](../src/content/RoomFiles.cpp)), escrita manual em `RoomFiles::save`, `Room::validationError`, editor | `ObjectFieldCatalog` (chave, leitura, escrita, validação), como `RoomParameters` |
-| Campo novo de clip (foi o caso do `flip_x`) | `SpriteClip`, cadeia de `if` em `SpriteFields::parse`, lista manual em `SpriteFields::write`, tabela do `GAME_DESIGN.md` | mesma tabela de campos, compartilhada com o catálogo de objeto |
+| Gatilho novo (`look`, `talk`, `on_enter`) | enum `InteractionTriggerKind`, `InteractionTrigger::matches`/`wildcardLevel`, `if/else` em `InteractionFiles::parse` ([linhas 62-78](../src/content/InteractionFiles.cpp)) e em `save`, método novo em `Game` | `TriggerCatalog` no modelo do `ActionCatalog` (palavra-chave + assinatura tipada); é a M3-01 |
+| Campo novo de objeto (`name`, `approach`; foi o caso do `baseline` e do `visible`) | ✅ leitura e gravação resolvidas no M2: membro em `SceneObject` + uma entrada em `kFields` ([content/ObjectFields.cpp](../src/content/ObjectFields.cpp)), sem tocar em `RoomFiles`. Continuam manuais: a regra de valor em `Room::validationIssue`, o comando do editor (`move`/`size`/`base` são fixos em `objectCommand`; não há comando para `baseline`) e a tabela do `GAME_DESIGN.md` | `ObjectFields` (chave, leitura, escrita, omissão) ✅; se o M3 trouxer vários campos, um comando genérico do editor que leia a mesma tabela |
+| Campo novo de clip (foi o caso do `flip_x`) | `SpriteClip`, cadeia de `if` em `SpriteFields::parse`, lista manual em `SpriteFields::write`, tabela do `GAME_DESIGN.md` | tabela de campos no modelo do `ObjectFields` |
+| Campo novo de camada (`repeat_x`) | `RoomLayer` (e o `operator==`), cadeia de `if` em `parseLayerField` e escrita manual em `writeLayer` ([RoomFiles.cpp](../src/content/RoomFiles.cpp)), `Room::validationIssue`, tabela do `GAME_DESIGN.md` | só vale uma tabela se as camadas ganharem mais chaves (hoje são quatro, mais as de `image.*`) |
 | Comando novo do editor | ✅ resolvido no F2: uma entrada + uma função em `kCommands` ([debug/CommandCatalog.cpp](../src/debug/CommandCatalog.cpp)); `DebugEditor::submit` só repassa a linha ao `CommandConsole` | `CommandCatalog` (nome, uso, descrição, função) ✅; `help` e a lista do painel saem dele, e o `--exec` usa o mesmo catálogo |
-| UI de gameplay nova (inventário, menu) | `Renderer::render(..., const DialogueMenu*)` ganha um parâmetro por UI, mais `Application` | registro de desenhistas de UI no `Renderer` (como `RenderOverlay`), ordenados por camada |
+| UI de gameplay nova (inventário, menu) | ✅ resolvido no D13: módulo em `ui/` + um `UiPainter` em `graphics/` + duas linhas de registro em `Application`; `Renderer::render` não muda | `Renderer::addUi(UiLayer, UiPainter*)` ✅ |
 | Campo novo no save | `SessionState`, `SessionSnapshot` (+ `validationError`, `snapshot`, `restore`), `SaveFiles::parse` e `serialize` | tabela de campos do save (chave → ler/gravar) ou, no mínimo, um teste que falha quando um campo do snapshot não é serializado |
 | Ator além do player | `Room` carrega `playerAnimations`, `playerBaseSize`, velocidades e `playerStart` | definição `Actor` própria (M7) |
 | Jogo que precisa de uma ação própria | editar `ActionCatalog.cpp` da engine (vetor estático) | catálogos registráveis (L1) |
@@ -117,10 +134,10 @@ virtual só sob demanda; áudio fora do `SDL_Init` até existir módulo; arquivo
 encontrados abrindo pelo SDL (APK). Viewport lógica fixa com letterbox e texto rasterizado na
 densidade de pixels da saída.
 
-Riscos concretos antes de um primeiro build mobile (inalterados):
+Riscos concretos antes de um primeiro build mobile:
 
 - Não existe projeto Android/Xcode, nem `SDL_MAIN_USE_CALLBACKS` (o loop bloqueante de
-  [Application.cpp:262](../src/core/Application.cpp) não serve a iOS/Web sem adaptação), nem
+  [Application.cpp:297](../src/core/Application.cpp) não serve a iOS/Web sem adaptação), nem
   *safe area*, nem orientação travada, nem botão voltar do Android.
 - `writeTextAtomic` usa `std::ofstream` + `std::filesystem::rename`
   ([TextFormat.cpp:205](../src/content/TextFormat.cpp)); consoles pedem a API de armazenamento
@@ -131,6 +148,9 @@ Riscos concretos antes de um primeiro build mobile (inalterados):
 - A entrada só tem ação primária: falta botão direito / toque longo / *release* (M3), que é o
   que substitui o *hover* no toque.
 - O caso Android do C8 (`player.actor` dentro do APK) continua sem aparelho para conferir.
+- Desde o M2 o fundo pode ser um PNG do tamanho da sala, que vai até 8192 de lado, e muitas GPUs de
+  celular aceitam texturas só até 4096. Nada avisa: o `--check` não olha o tamanho do PNG (vai no
+  M9, seção 5). A arte da `stage` tem no máximo 640 px de lado e não exercita isso.
 
 ### 2.3 Eficiência
 
@@ -155,14 +175,16 @@ entre duas salas, validação de clip no carregamento e checagem O(1) no desenho
 Riscos que continuam (todos já tinham item):
 
 - **PNG carregado no primeiro desenho**, de forma síncrona
-  ([SpriteLibrary.cpp:63](../src/graphics/SpriteLibrary.cpp)): engasgo no primeiro frame de cada
-  sala quando houver arte de verdade (M9).
+  ([SpriteLibrary.cpp:54](../src/graphics/SpriteLibrary.cpp)): engasgo no primeiro frame de cada
+  sala quando houver arte de verdade (M9). Com o M2 o fundo inteiro entra nessa conta; na `stage`
+  são 1,3 a 2,1 ms para seis PNGs pequenos (M2-33), o que não vale para arte de tamanho real.
 - **Suavização da rota é O(n²)** com `clearLine` sobre caixas grandes
-  ([Navigation.cpp:200](../src/game/Navigation.cpp)) e o A* ainda chama `clearLine` por vizinho
+  ([Navigation.cpp:198](../src/game/Navigation.cpp)) e o A* ainda chama `clearLine` por vizinho
   ([linha 176](../src/game/Navigation.cpp)); é o que explica o caso patológico (M14).
 - **Picking** faz varredura dupla objetos × regras; vai rodar por tick quando houver *hover* (M3).
-- Sem *culling*: objetos e as linhas-guia do chão são enviados ao SDL mesmo fora da câmera
-  (irrelevante hoje; as guias somem com o M2).
+- ***Culling* só nas camadas** (M2-13: camada fora da tela não é desenhada nem carrega o PNG).
+  Objetos continuam indo ao SDL mesmo fora da câmera, e as linhas-guia também, nas salas sem camada
+  `back` (só a `stage` tem; as outras sete ainda usam o fundo procedural). Irrelevante hoje.
 
 ---
 
@@ -196,7 +218,7 @@ Todos conferidos no código nesta revisão; "teste" é o teste de regressão que
 | D7 | Gravação de sala ruidosa (`53.3333321`) | `TextFormat::number` (decimal mais curto que relê igual) | `GameTests.cpp`, `EditorTests.cpp` |
 | D8 | Ponteiro preso fora da janela | `SDL_EVENT_WINDOW_MOUSE_LEAVE` | `EditorTests.cpp` |
 | D9 | Documentação defasada (de novo) | `ARCHITECTURE.md`: gatilho com curingas, condições e efeitos por família com exemplos e ponteiro para a tabela do `GAME_DESIGN.md` e para `game/ActionCatalog.cpp` (o catálogo não é mais copiado), `ArgType` descrito por referência ao header, ordem das regras por especificidade (`wildcardLevel`, `findMatchingRule`); `README.md` apresenta a engine em vez de "protótipo" | — (documentação) |
-| D10 | Base de colisão desenhada em produção | `EntityRenderer::drawObject` perdeu o preenchimento vermelho e o parâmetro `solidOverride`; o placeholder (retângulo na cor do objeto + contorno) fica até o M2, e a base só aparece no contorno do `DebugOverlay`, com o editor ativo | `testGameFrameHasNoDebugDrawing` (objeto sólido sem sprite: a cor da base não aparece no frame e o centro da base tem a cor do objeto) |
+| D10 | Base de colisão desenhada em produção | `EntityRenderer::drawObject` perdeu o preenchimento vermelho e o parâmetro `solidOverride`; o placeholder (retângulo na cor do objeto + contorno) continua para objeto sem clip (o M2 o manteve; área invisível é `[hotspot]`), e a base só aparece no contorno do `DebugOverlay`, com o editor ativo | `testGameFrameHasNoDebugDrawing` (objeto sólido sem sprite: a cor da base não aparece no frame e o centro da base tem a cor do objeto) |
 | D11 | `--no-save` ainda mexia no disco (save recusado virava `.bad`) | `SaveFiles::resume` recebe `RefusedSave` (`quarantine` ou `keep`), sem valor padrão; `Application::resumeSavedGame` passa `keep` com `--no-save` e usa o mesmo valor na quarentena que ele próprio faz; o log diz o que aconteceu com o arquivo | `testBadSaveFiles` em `GameTests.cpp` (os dois modos: arquivo intacto byte a byte e sem `.bad` com `keep`; renomeado com `quarantine`); executável headless nos dois modos |
 | D12 | Erros de sala sem linha (`Room::validationError` só era conferido no fim de `RoomFiles::load`) | `Room::validationIssue` devolve `RoomValidationIssue` (mensagem, sujeito sala/spawn/objeto, posição, campo) e continua sendo a única fonte das regras; `validationError()` é a mensagem dela. `RoomFiles::load` guarda a linha de cada cabeçalho `[object]`/`[spawn]` e de cada chave e prefixa `Linha N:` com a chave que alimentou o erro (`bounds`, `collision`, `animation.initial`, `feet`) ou, sem ela, o cabeçalho; ID inválido ou repetido é recusado no próprio cabeçalho; `Spawn sem feet` também ganhou a linha. Textos iguais, sem chave nova. Erros da sala como um todo continuam sem linha | `testRoomObjectErrorsCarryLines` e os casos de `[spawn]` em `testRoomSpawnFilesAndTransitions` (`EditorTests.cpp`) |
 | F1 | Opções `--new-game`, `--no-save`, `--room <id> [spawn]`, `--check` | `core/CommandLine` (sem SDL) + `content/ContentCheck` | `CommandLineTests.cpp`, `pointclick_check_*` |
@@ -207,24 +229,28 @@ Todos conferidos no código nesta revisão; "teste" é o teste de regressão que
 | F6 | `face <direção>` | `ScriptHost::facePlayer` + `ArgType::facing` | `testFaceDirection` |
 | F7 | `flip_x` nos clips | campo em `SpriteClip`/`SpriteFields`, XOR com o chamador | pixels em `SpriteTests.cpp`, round-trip |
 | F8 | Arte ausente só aparecia em jogo (quadriculado roxo, fonte de debug) | Continua não sendo erro: a sala carrega e o jogo roda. `clipFitsImage`/`spriteSheetColumns` viraram funções puras em `game/SpriteClip` (o `SpriteLibrary` usa as mesmas). `content/ArtCheck` lê só o cabeçalho do PNG por `SDL_IOStream` (cache por arquivo na chamada) e devolve avisos: PNG ausente ou ilegível, corte que não cabe, clip sem arquivo, fonte ausente (lista vinda de `FontLibrary::files`, injetada). `Application::logArtWarnings` registra cada aviso uma vez por execução ao carregar a sala; `--check` imprime `aviso: <sala>: <arquivo>: <motivo>`, conta no resumo e **não** muda o código de saída | `testArtWarnings` e `testRoomWithMissingArtStillRuns` (`SpriteTests.cpp`, frame headless com o quadriculado), `testCheckWarnsAboutMissingArt` (`CommandLineTests.cpp`), `pointclick_check_missing_art` (sai 0) e `pointclick_check_missing_art_report` no `ctest`, fixture `tests/fixtures/missing_art` |
+| F9 | Uma sala não conseguia declarar um objeto escondido: `show_object` existia, mas só revelava o que um `hide_object` tinha escondido antes | Chave opcional `visible = 0\|1` em `[object]` e `[hotspot]` (`SceneObject::visible` + uma entrada em `ObjectFields`), gravada só quando é `0`. `SessionState::isObjectVisible` recebe o objeto e devolve o override ou a definição; as condições passaram a receber a `Room`, para `object_visible`/`object_hidden` responderem certo sem override. Save na versão 3: só o override de `show_object` é gravado, como antes | `testObjectVisibleFiles` (`EditorTests.cpp`), `testObjectStartsHidden` (`GameTests.cpp`: desenho lógico, colisão, clique, condições, troca de sala, edição ao vivo, save), a gema de `items` em `testWalkthroughItemsWildcardsAndCounters`, pixels em `testUiPainterLayers`; vocabulário no fuzz |
+| D13 | Cada UI nova virava um parâmetro de `Renderer::render` (já eram dois: o menu e o `InputSystem` do cursor) | `graphics/UiPainter` + `Renderer::addUi(UiLayer, painter)`: `hud` → `menu` → overlays das ferramentas → `cursor`. `DialogueMenuRenderer` e `GamepadCursorRenderer` migraram; `render(game, interpolação)` não conhece mais nenhuma UI | `testUiPainterLayers` (`SpriteTests.cpp`: ordem por camada, não por registro). Quadros iguais aos de `5c2d178` por uma sonda fora do projeto (hash de todos os pixels): 364 das sete salas antigas e 5 com menu de diálogo e cursor do controle |
 | M17 | Qualidade (parcial): testes sem nome de caso, sem CI, fuzz só à mão | **doctest** 2.4.12 por CPM com hash fixo (`POINTCLICK_DOCTEST_VERSION`, só com `BUILD_TESTING`); os cinco executáveis viraram 62 `TEST_CASE` com os nomes das funções e 1.319 `REQUIRE` (mesma contagem dos `assert`), `main` único em `pointclick_test_main`, mesmo link por camada, um `add_test` por executável, filtros do doctest. Cada caso cria a própria pasta (`tests/support/TempDirectory.hpp`); `SpriteTests` tinha dois casos que dependiam do `sheet.png` deixado por outro (agora `writeSheetPng`). **CI** em `.github/workflows/ci.yml`: macOS (AppleClang), Linux (clang, gcc), Windows (MSVC, gerador padrão), Linux ASan + UBSan (preset `asan`) e Linux Release sem ferramentas (preset `store`); cada job roda os presets, o `ctest` e `pointclick --rooms assets/rooms --check`, com cache do CPM e ccache; `POINTCLICK_WARNINGS_AS_ERRORS` ligado fora do Windows. **Fuzz**: `pointclick_parser_fuzz` (`POINTCLICK_ENABLE_FUZZ`, fora do `ctest`), laço determinístico que muta os assets e sementes com inteiros com sinal, `face`, curingas, `flip_x`, `set_animation` e o save v3. `src/` não mudou | Falha proposital em `testFlagCounters` relatada com caso, linha e valores (`REQUIRE( 0 == 42 )`); cada um dos 62 casos passa sozinho e em ordem aleatória; `ctest` 10/10 em debug, ASan + UBSan e GCC 16 com `-Werror`, 9/9 na loja (clang e GCC), também com SDL3/SDL3_ttf compilados pelo CPM; fuzz com 360.018 entradas (sementes 20261111 e 7) sem crash nem relatório. **Não provado:** Windows/MSVC e Linux (3.3). O workflow do GitHub Actions foi removido em 14/11/2026 e nunca chegou a rodar |
 | M1 | Texto de verdade (parcial) | SDL3_ttf, `FontLibrary`, `TextRenderer`, `ui/TextLayout`, `ui/SpeechLayout`, `DialogueMenu` medindo o texto real | `TextLayoutTests.cpp`, `SpriteTests.cpp`; resto na seção 5 |
+| M2 | A sala era só cor chapada + guias, e objeto sem clip virava um retângulo colorido: não havia fundo pintado nem área clicável invisível | **Camadas** `[layer <id>]` (`game/RoomLayer`, `graphics/LayerRenderer`): imagem com o corte de `SpriteClip`, `plane = back\|front`, `position`, `size` (ausente = a sala), `scroll_factor` de 0 a 4 por eixo; só visual, fora do picking, da colisão e da profundidade. O fundo procedural só desenha em sala sem camada `back`. **Hotspots** `[hotspot <id>]`: um `SceneObject` que não desenha e recusa arte; regras, `set_solid`, `walk_to` e save valem sem código novo. **`baseline`** por objeto: `SceneObject::depth()` serve ao desenho, ao picking e ao ponto de chegada. **`content/ObjectFields`** tirou os campos escalares do objeto da cadeia de `if` (2.1). **Ferramentas:** `show hotspots`, `show layers`, `layers`, paralaxe ajustável no painel (`debug/EditorParameters`), `--screenshot`; o `--check` avisa camada sem PNG, fundo que não cobre a tela e hotspot sem regra. **Playground** `stage`. Save na versão 3. Detalhe por tarefa em [`ROADMAP_M2.md`](ROADMAP_M2.md) (histórico) | Formato e validação: `testRoomLayerFiles`, `testLayerValidation`, `testHotspotFiles`, `testObjectBaselineFiles`, `testObjectFieldsRoundTripAssets`, `testRoomsWithoutLayersSaveUnchanged`; jogo: `testBaselinePickingAndApproach`, `testHotspotGameplay`, `testWalkthroughStage`; pixels: `testBackdropPixelsWithoutLayers`, `testBackLayerReplacesBackdrop`, `testLayerParallaxPixels`, `testFrontLayerOverPlayer`, `testLayerCulling`, `testStagePixels`; `pointclick_exec_layers*`, `pointclick_exec_stage_layers*` e `pointclick_check_hotspot_rules*` no `ctest`. Janela real em 3.3. Salas antigas: 364 quadros das sete salas (todas as entradas, com cliques e caminhada), gerados com o código de antes do M2 e com o atual por uma sonda fora do projeto, idênticos (hash de todos os pixels) |
 
 ### 3.2 Estado dos testes
 
-86 `TEST_CASE` do doctest em seis executáveis (`pointclick_tests` 30 casos,
-`pointclick_walkthrough_tests` 8, `pointclick_sprite_tests` 9, `pointclick_text_tests` 7,
-`pointclick_cli_tests` 8, `pointclick_editor_tests` 24), mais doze testes de linha de
-comando/camadas/arte no `ctest` (os cinco `pointclick_exec_*`/`_room_*` só com ferramentas). Os
-executáveis sem laços de pixels somam cerca de 3.000 `REQUIRE` (188 nos percursos). Uma falha
-nomeia o caso, o arquivo e a linha e os outros casos continuam; cada caso roda sozinho
-(`--test-case=`) e em ordem aleatória (`--order-by=rand`). Na contagem de 11/11 (1.319
-verificações, antes do F2), 234 tinham `&&`/`||` e ficam entre parênteses duplos: o relatório delas
-mostra a expressão, não os valores dos dois lados. Os laços de pixels dos testes gráficos passam
-por `REQUIRE` (cerca de 21 milhões de verificações por execução), o que levou o `ctest` de debug de
-~0,8 s para ~3 s (15 s sob ASan). Desde o F3 os **assets reais são jogados**: os percursos clicam,
-andam e conversam nas salas de `assets/rooms` (um caso por sala), em vez de só provar que carregam
-(`pointclick_check_assets`).
+124 `TEST_CASE` do doctest em seis executáveis (`pointclick_tests` 39 casos,
+`pointclick_walkthrough_tests` 9, `pointclick_sprite_tests` 20, `pointclick_text_tests` 7,
+`pointclick_cli_tests` 11, `pointclick_editor_tests` 38), contados com `--count` em 25/12/2026, mais
+21 testes de linha de comando/camadas/arte no `ctest` (os dez `pointclick_exec_*` só com
+ferramentas): 27 entradas. Na loja são 82 casos em cinco executáveis e 16 entradas. Os quatro
+executáveis sem laços de pixels somam cerca de 3.300 `REQUIRE` (227 nos percursos). Uma falha nomeia
+o caso, o arquivo e a linha e os outros casos continuam; cada caso roda sozinho (`--test-case=`) e
+em ordem aleatória (`--order-by=rand`). Na contagem de 11/11 (1.319 verificações, antes do F2), 234
+tinham `&&`/`||` e ficam entre parênteses duplos: o relatório delas mostra a expressão, não os
+valores dos dois lados. Os laços de pixels dos testes gráficos passam por `REQUIRE` (cerca de 29
+milhões de verificações por execução, em `pointclick_sprite_tests` e `pointclick_editor_tests`), e o
+`ctest` leva ~9 s em debug e ~22 s sob ASan. Desde o F3 os **assets reais são jogados**: os
+percursos clicam, andam e conversam nas salas de `assets/rooms` (um caso por sala), em vez de só
+provar que carregam (`pointclick_check_assets`).
 
 ### 3.3 Verificações em aberto dos itens concluídos
 
@@ -275,7 +301,8 @@ Tudo aqui depende de uma janela com GPU, de outra plataforma ou de um asset que 
   de `content/` que ele chama).
 - **`set_animation`** (C4) numa janela real. ~~Num playground com porta~~ ✅ F3: a sala `door` é
   jogada de ponta a ponta (ida e volta entre salas e o save versão 3).
-- **Fuzz dos parsers** (M17): roda à mão no macOS; nunca rodou em outro compilador.
+- **Fuzz dos parsers** (M17; vocabulário do M2 desde a M2-36, repetido em 25/12/2026): roda à mão no
+  macOS; nunca rodou em outro compilador.
 - **Comandos de sessão** (F2): conferidos numa janela real (macOS, Metal) em 13/11: painel com
   `help` e `state`, `goto gallery` e `newgame` passando por `Application::processGameEvents`
   (sala trocada, progresso mantido / zerado, `red_box` sólida de novo) e `use brass_key red_box`
@@ -304,7 +331,7 @@ Nenhuma em aberto (D12 foi concluído; seção 3.1).
 
 ### 4.3 Features pequenas de alto valor
 
-Nenhuma em aberto (F3 foi concluído; seção 3.1). O `maze` do playground fica para o M14.
+Nenhuma em aberto (F3 e F9 foram concluídos; seção 3.1). O `maze` do playground fica para o M14.
 
 ### 4.4 Ordem sugerida
 
@@ -314,14 +341,15 @@ Nenhuma em aberto (F3 foi concluído; seção 3.1). O `maze` do playground fica 
 2. ~~F2 com o `CommandCatalog`~~ ✅ (seção 3.1).
 3. ~~F3, para as mecânicas prontas terem prova em jogo real~~ ✅ (seção 3.1): o teste de percurso
    roda no `ctest` local.
-4. Daí em diante, M2 e M3 (seção 5).
+4. ~~M2~~ ✅ (seção 3.1). **Próximo: M3** ([plano](ROADMAP_M3.md)), que não depende de mais
+   nada; depois o M4.
 
 ---
 
 ## 5. Médio prazo (semanas)
 
-Ordem sugerida: M2 primeiro (sem fundo, nenhuma outra mecânica é avaliável na tela), depois
-M3–M6 (o núcleo de um point & click), depois o resto.
+Ordem sugerida: M3–M6 (o núcleo de um point & click), começando pelo M3, depois o resto. O M2 está
+pronto; as sobras dele não bloqueiam nada.
 
 - **M1 — Texto de verdade: o que falta.** (O grosso está feito, seção 3.1.) **Orador:**
   `FontRole::speaker` e `SpeechLayout` já desenham o nome acima da fala, mas
@@ -331,35 +359,51 @@ M3–M6 (o núcleo de um point & click), depois o resto.
   (atores/NPCs), que dá o ID do falante e a âncora da fala sobre ele em vez do player.
   **Menu longo:** um menu de diálogo com opções suficientes para passar da altura da tela não
   rola; o painel para na margem de cima e as últimas linhas saem da tela
-  ([DialogueMenu.cpp:36](../src/ui/DialogueMenu.cpp)).
-- **M2 — Fundo e camadas.** Hoje a sala é só cor chapada + guias, e objeto sem clip desenha um
-  retângulo colorido: não dá para ter *hotspot* invisível sobre uma arte de fundo. Acrescentar
-  `[layer <id>]` (arquivo, `scroll_factor` para parallax, atrás/à frente, `baseline`),
-  `[hotspot <id>]` invisível e `baseline` por objeto, com picking e render usando a mesma função
-  de profundidade. Toca: `Room`, `RoomFiles` (via `ObjectFieldCatalog`), renderer de camadas
-  novo em `graphics/`, `Interaction.cpp`. **Plano detalhado em 38 micro-tarefas:
-  [`docs/ROADMAP_M2.md`](ROADMAP_M2.md)** (decisões de formato, fases, testes e riscos).
-- **M3 — Verbos, hover e cursor.** `TriggerCatalog` (`look`, `talk`, `pick_up`...); `input/` com
-  ação secundária (botão direito, toque longo) e *release*; `Scene::hoveredObject()` recalculado
-  por tick a partir do ponto na viewport (hoje `Scene::onPointerMove` guarda o ponto no mundo,
-  que fica velho quando a câmera rola); `name`, `approach = x, y` e `facing` por objeto; rótulo
-  de hover e cursor em `ui/`. Montar o índice `objeto → regras` no commit da sala para o hover
-  custar O(objetos). O painel do editor também precisa bloquear o *hover* do mundo: hoje o
-  `InputRouter` só barra o clique.
+  ([DialogueMenu.cpp:36](../src/ui/DialogueMenu.cpp)). **Fala longa:** some em 10 s, porque
+  `FloatingText::readingSeconds` (1 s + 0,06 s por caractere) para em `kLifetimeSeconds`: a partir de
+  150 caracteres o tempo de leitura não cresce mais. Tirar o teto para `say` (o clique já avança quem
+  lê rápido), com um caso de 150, 300 e 600 caracteres; a velocidade ajustável fica no M12.
+- **M2 — Fundo e camadas: o que sobrou.** (O grosso está feito, seção 3.1.) Nenhum começou:
+  - **`show_layer`/`hide_layer` por script:** a visibilidade da camada é progresso, então exige campo
+    novo em `SessionState` e **save versão 4**. Hoje só objetos com sprite aparecem e somem.
+  - **Hotspot poligonal:** hoje só retângulo (`bounds`). Avaliar no M3, quando o *hover* mostrar onde
+    o retângulo incomoda.
+  - **Camada animada** (M2-14): `image.frames`/`fps`/`loop` são aceitas, mas a camada mostra sempre o
+    primeiro quadro; falta um relógio de sala em `Scene`, fora do save.
+  - **`repeat_x`** (M2-15): imagem lado a lado para céus e chãos longos; chave nova no `.room`.
+  - O aviso de PNG acima de 4096 px, previsto no M2 e nunca feito, foi para o M9.
+- **M3 — Verbos, hover e cursor.** *Próximo.* Depende de M1, D1 e M2, todos prontos. Plano em 11
+  tarefas e decisões em [`ROADMAP_M3.md`](ROADMAP_M3.md): `TriggerCatalog` e o verbo `look`, ação
+  secundária (botão direito, toque longo), objeto apontado com rótulo e cursor, e `name`,
+  `approach` e `facing` por objeto. `talk` e `pick_up` ficam de fora: sem um jeito próprio de
+  dispará-los seriam sinônimos de `interact`, e com o catálogo cada um custa uma entrada.
 - **M4 — Inventário.** Catálogo `assets/items.items` (nome, ícone, descrição), `ui/InventoryPanel`
   como `ViewportUiConsumer`, item selecionado no cursor, gatilho `[combine <a> <b>]`, eventos
   `ItemAdded`/`ItemRemoved`. A API do domínio (`useItemOnObject`, `useItemAt`) já existe.
-  Depende do registro de desenhistas de UI (2.1).
-- **M5 — Gatilhos de sala.** `[on_enter]`, `[on_first_enter]`, `[on_exit]`, zonas
+  Depende do M3 (*hover* e cursor, onde o item selecionado aparece); o registro de UIs está pronto
+  (D13).
+- **M5 — Gatilhos de sala.** **Primeiro, unificar a troca de sala:** pegar o último
+  `RoomChangeRequested`, validar os IDs, `loadBundle` e `enterRoom` está escrito três vezes, em
+  `Application::processGameEvents`, `CommandScript::processEvents` e
+  `WalkthroughDriver::processEvents`. Levar isso para uma função em `content/`, ao lado de
+  `enterRoom`, deixando em cada chamador só o que é dele (log e autosave, saída do `--exec`, falha do
+  teste); sem isso o `[on_exit]` e as duas fases do M9 teriam de entrar em três lugares. Depois:
+  `[on_enter]`, `[on_first_enter]`, `[on_exit]`, zonas
   (`[zone <id>]` + `[enter_zone <id>]`) e temporizadores, todos no mesmo `ScriptRunner`. Com
   scripts que rodam enquanto o player anda, passa a valer **revalidar a rota em curso** quando a
-  colisão muda (hoje `Scene::refreshNavigation` só reposiciona quem ficou dentro de um
-  obstáculo, e `Game::changeSession` tem a mesma lacuna).
+  colisão muda. O defeito já existe: `Scene::refreshNavigation` só reposiciona quem ficou dentro de
+  um obstáculo e o `Player` mantém a rota antiga, então ele **atravessa um objeto que vira sólido no
+  meio da caminhada**. Reproduzido pelo editor (`Game::changeSession`); no jogo normal só numa
+  combinação rara, não testada. Correção: em `refreshNavigation`, se algum trecho da rota deixou de
+  ser livre, replanejar até o mesmo destino (e manter a interação pendente, ou cancelá-la se ficou
+  fora de alcance), com teste que solidifica um objeto à frente do player andando.
 - **M6 — Scripts mais expressivos.** Sequências nomeadas (`[sequence <id>]` + `run <id>`);
   `global.rules` para regras compartilhadas; referência a objeto de outra sala
   (`hide_object sala.objeto`); **cutscene pulável** (Esc avança `say`/`wait`/`walk_to` até o
-  fim; hoje `wait 3600` prende o jogador por uma hora); sequências em segundo plano; aviso de
-  validação para nó de diálogo sem caminho de saída.
+  fim); sequências em segundo plano; aviso de validação para nó de diálogo sem caminho de saída.
+  **`wait` não pode ser pulado:** o clique em cutscene só esconde a fala (`Game::onClick`), então
+  `wait 30` prende o jogador 30 s mesmo clicando, e o teto é 3600. Resolver junto com a cutscene
+  pulável: decidir se o clique também encerra o `wait` ou se só o pulo da sequência inteira faz isso.
 - **M7 — Atores e NPCs.** Definição `Actor` (clips, tamanho, velocidades) fora de `Room`;
   `[actor <id>]` na sala; `Player` vira "o ator controlado"; ações `walk_actor`, `say <ator>`,
   animação de fala; atores entram na ordenação por profundidade e no picking. Manter a leitura
@@ -370,11 +414,14 @@ M3–M6 (o núcleo de um point & click), depois o resto.
   subsistema de áudio é iniciado à parte e o jogo segue sem som se falhar (C9).
 - **M9 — Transições.** *Fade* como estado temporizado em `graphics/`; a troca de sala passa a ter
   duas fases (escurece → carrega → clareia) com a entrada bloqueada; pré-carregar as texturas da
-  sala em `RoomEntered`, durante o escuro.
+  sala em `RoomEntered`, durante o escuro. Depende da troca de sala unificada (primeiro passo do M5;
+  se o M9 vier antes, ela vem com ele). Junto com a carga: **`aviso:` no `--check` para PNG acima de
+  4096 px de lado** (camada, objeto e ator), previsto no M2 e não feito. O `ArtCheck` já lê o
+  cabeçalho do PNG.
 - **M10 — Manifesto e configuração do app.** `assets/game.manifest` (título, organização e nome
   para a pasta de saves, sala inicial, lista de salas, idiomas). Hoje estão fixos no código
   `first.room` (`RoomLibrary::startRoomFile`), "Point & Click"
-  ([Application.cpp:206](../src/core/Application.cpp)) e `SaveFiles::organization/application`.
+  ([Application.cpp:242](../src/core/Application.cpp)) e `SaveFiles::organization/application`.
   Validação cruzada de tudo no boot em builds de desenvolvimento (e no `--check`); o manifesto
   também tira do `ContentCheck` a listagem da pasta com `std::filesystem`.
 - **M11 — Entrada.** Tabela de *bindings* remapeável (hoje são dois `switch` em
@@ -382,7 +429,7 @@ M3–M6 (o núcleo de um point & click), depois o resto.
   gamepad.
 - **M12 — Menus e configurações.** Pausa, slots de save com salvar/carregar manual, arquivo de
   configurações no *pref path* (volume, tela cheia, idioma, velocidade do texto), alternar tela
-  cheia. Depende do registro de UIs (2.1).
+  cheia. O registro de UIs de que dependia está pronto (D13).
 - **M13 — Localização.** `@chave` em `say` e nos textos de escolha, `text/<idioma>.strings`,
   chaves ausentes acusadas no carregamento.
 - **M14 — Navegação.** Limitar a suavização (parar no primeiro candidato bloqueado ou limitar o
@@ -392,8 +439,8 @@ M3–M6 (o núcleo de um point & click), depois o resto.
 - **M15 — Save.** Backup `save.slot.bak` antes de substituir, metadados (data, tempo de jogo,
   sala), slots; manter a regra "chave nova = versão + 1".
 - **M16 — Editor.** Arrastar objetos com o mouse; criar/remover objetos, spawns e hotspots;
-  overlays por flag (grade de navegação, hotspots, pontos de aproximação; `DebugViews` já é o
-  lugar); recarga automática de `.rules`/`.dlg` ao salvar o arquivo; histórico de comandos; o
+  overlays por flag (grade de navegação e pontos de aproximação; hotspots e camadas já têm, em
+  `DebugViews`); recarga automática de `.rules`/`.dlg` ao salvar o arquivo; histórico de comandos; o
   `save` do editor descarta os comentários do designer no `.room`.
 - **M17 — Qualidade (o que sobrou).** doctest, presets `asan`/`store` e o fuzz como target
   estão prontos (seção 3.1); a CI hospedada foi **removida** em 14/11/2026 e não é mais
@@ -423,7 +470,8 @@ M3–M6 (o núcleo de um point & click), depois o resto.
   carregamento assíncrono com tela de carregamento.
 - **L4 — Render.** Atlas de texturas, *render targets* para transições e efeitos, tinta/luz
   ambiente por região, partículas simples, política de resolução (escala inteira opcional para
-  pixel art, assets em mais de uma densidade), *culling* pela câmera.
+  pixel art, assets em mais de uma densidade), *culling* de objetos pela câmera (o
+  das camadas já existe, M2-13).
 - **L5 — Ferramentas.** Editor de salas mais completo ou pipeline de importação (Tiled,
   Aseprite); depurador de scripts (passo a passo, inspeção de flags); visualização do grafo de
   diálogo; gravação e reprodução determinística de entrada para regressão.
@@ -446,9 +494,13 @@ M3–M6 (o núcleo de um point & click), depois o resto.
 ## 7. Dependências entre os itens
 
 ```text
-M1 texto ✅ ────────────────┬─► M3 hover/verbos ─► M4 inventário ─► M12 menus
-D1 flags de debug ✅ ───────┤                 └─► M13 localização
-M2 fundo/camadas/hotspots ──┘
+M1 texto ✅ ────────────────┬─► M3 hover/verbos (PRÓXIMO) ─► M4 inventário ─► M12 menus
+D1 flags de debug ✅ ───────┤                           └─► M13 localização
+M2 camadas/hotspots ✅ ─────┘
+registro de UIs (D13) ✅ ─► M3 rótulo, M4 inventário, M12 menus
+objeto escondido (F9) ✅
+troca de sala unificada (1º passo do M5) ─► M5 on_exit, M9 transições
+M2 (sobras): show_layer ─► save versão 4 │ hotspot poligonal ─► avaliar no M3
 D3 ✅ + F2 ✅ (comandos de sessão, --exec) ─► F3 playgrounds + teste de percurso ✅ ─► ctest local (sem CI hospedada)
 F8 (aviso de arte no --check) ✅ ───────────────────────────────────────┘
 C4 (estado persistente de objeto) ✅ ─► M15 save
@@ -472,4 +524,5 @@ Uma sala pequena por mecânica, com as regras mínimas, coberta pelo teste de pe
 | `lever` | sequência longa: `walk_to`, `face`, `wait`, `say`, modo cutscene, pular fala | ✅ |
 | `maze` | obstáculos densos, destino inalcançável, custo de rota (M14) | pendente (depende do M14) |
 | `talk` | diálogo com `once`, `goto`, condições, `change_room` dentro da conversa | ✅ leva a `items` (`[spawn from_talk]`) |
-| `items` | pegar, usar item em objeto (`use` do F2 ✅ até existir inventário), regra curinga (F4), contadores (F5, C13) | ✅ |
+| `stage` (2560 de largura) | camadas `back` com paralaxe e `front`, `baseline` (pilar), hotspot decorativo e parede invisível, curinga de item | ✅ `[spawn west]` / `[spawn east]`; PNGs do mesmo script; também em pixels (`testStagePixels`) |
+| `items` | pegar, usar item em objeto (`use` do F2 ✅ até existir inventário), regra curinga (F4), contadores (F5, C13), objeto que começa escondido (F9) | ✅ |

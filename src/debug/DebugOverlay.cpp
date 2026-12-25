@@ -68,7 +68,7 @@ void drawRoute(SDL_Renderer* renderer, const Player& player, const SDL_FPoint ca
 void drawHotspots(SDL_Renderer* renderer, const Scene& scene, const SDL_FPoint cameraOffset) {
     for (const SceneObject& object : scene.room().scenery) {
         if (!object.hotspot) continue;
-        const bool visible = scene.isObjectVisible(object.id);
+        const bool visible = scene.isObjectVisible(object);
         if (visible) {
             SDL_SetRenderDrawColor(renderer, 96, 220, 230, 255);
         } else {
@@ -160,7 +160,7 @@ void DebugOverlay::draw(SDL_Renderer* renderer, const Game& game,
         }
         // A hotspot's ID is drawn by its own view (drawHotspots), never twice.
         if (object.hotspot) continue;
-        if (game.scene().isObjectVisible(object.id)) {
+        if (game.scene().isObjectVisible(object)) {
             SDL_RenderDebugText(renderer, object.bounds.x - cameraOffset.x,
                                 object.bounds.y - 12 - cameraOffset.y, object.id.c_str());
         } else {

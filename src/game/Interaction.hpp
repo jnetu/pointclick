@@ -45,7 +45,7 @@ struct InteractionCondition {
     // Throws std::invalid_argument for unknown keywords (authoring bug in C++ presets/tests).
     [[nodiscard]] static InteractionCondition make(std::string_view keyword,
                                                    std::vector<std::string> args);
-    [[nodiscard]] bool evaluate(const SessionState& session, std::string_view roomId) const;
+    [[nodiscard]] bool evaluate(const SessionState& session, const Room& room) const;
     [[nodiscard]] std::string validationError(const Room* room) const;
 };
 
@@ -75,7 +75,7 @@ struct RoomInteractions {
     [[nodiscard]] bool hasRulesForObject(std::string_view objectId) const;
     [[nodiscard]] const InteractionRule* findMatchingRule(const InteractionTrigger& trigger,
                                                           const SessionState& session,
-                                                          std::string_view roomId) const;
+                                                          const Room& room) const;
     [[nodiscard]] std::string validationError(const Room* room = nullptr) const;
 };
 

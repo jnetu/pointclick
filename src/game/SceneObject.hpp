@@ -24,6 +24,9 @@ struct SceneObject {
     // [hotspot <id>] (D2): an invisible clickable area over painted art, sharing the objects' IDs.
     // It has no clips (Room::validationIssue) and is never drawn; the rest works as in any object.
     bool hotspot = false;
+    // How the object starts (`visible = 0`: hidden until show_object). A definition only: what
+    // the scripts changed is SessionState's override, so ask SessionState::isObjectVisible.
+    bool visible = true;
 
     [[nodiscard]] float depth() const { return bounds.y + baseline.value_or(bounds.h); }
     [[nodiscard]] SDL_FRect worldCollisionFootprint() const {

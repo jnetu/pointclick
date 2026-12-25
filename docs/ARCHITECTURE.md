@@ -56,7 +56,9 @@ a renderização e as ferramentas de edição têm responsabilidades separadas.
 | `ui/TextMetrics` | `FontRole` (papéis semânticos do texto) e a interface de medida em unidades da viewport, injetada nos layouts de `ui/`; `MonospaceTextMetrics` para testes e fallback |
 | `ui/TextLayout` | Quebra por palavras UTF-8 (e por `\n`) com medida injetável, sem cópia (`TextLine` = faixa de bytes), e `placeAbove` (caixa centrada e mantida dentro de uma área) |
 | `ui/SpeechLayout` | Layout da fala: quebra até 820 px, nome do orador opcional, centralizada acima da cabeça e dentro da viewport; refaz a quebra só quando texto ou métrica mudam |
-| `graphics/DialogueMenuRenderer` | Desenho do menu de escolhas com o layout de `DialogueMenu` |
+| `graphics/UiPainter` | Interface de quem desenha uma UI de gameplay (`draw(const UiFrame&)`) e `UiLayer` (`hud`, `menu`, `cursor`); registrada uma vez por `Renderer::addUi` |
+| `graphics/DialogueMenuRenderer` | `UiPainter` do menu de escolhas, com o layout de `DialogueMenu` |
+| `graphics/GamepadCursorRenderer` | `UiPainter` do cursor virtual do controle; só desenha com o gamepad como dispositivo ativo |
 | `graphics/FontLibrary` | Único mapeamento `FontRole` → arquivo TTF/tamanho/contorno; abre por `SDL_IOStream` (funciona no APK/bundle) na escala de pixels da saída |
 | `graphics/TextRenderer` | SDL3_ttf: implementa `TextMetrics`, cache de `TTF_Text` por (papel, linha) com descarte por desuso, atlas de glifos do *text engine*, contorno escuro, desenho 1:1 em pixels de saída (DPI), fallback para a fonte de debug por papel |
 | `graphics/SpeechRenderer` | Desenha `Scene::floatingText` com `SpeechLayout`, ancorada em `EntityRenderer::playerRect` |
@@ -66,7 +68,7 @@ a renderização e as ferramentas de edição têm responsabilidades separadas.
 | `graphics/SceneRenderer` | Composição da cena na ordem de "Camadas, hotspots e `baseline`" e ordenação de objetos e player por profundidade (sem os hotspots e sem os objetos ocultos em `SessionState`) |
 | `graphics/SpriteLibrary` | Carregamento de PNG, cache de texturas por arquivo (mantido nas edições; descarta o que ficou duas trocas de sala sem uso), corte e quadriculado de substituição |
 | `graphics/RenderOverlay` | Ponto de extensão para camadas desenhadas por cima (a ferramenta de debug se registra aqui) |
-| `graphics/Renderer` | Ciclo de desenho, apresentação lógica `1280×720` com letterbox, cursor virtual do controle e conversão janela/toque/viewport |
+| `graphics/Renderer` | Ciclo de desenho, apresentação lógica `1280×720` com letterbox, registro de UIs (`addUi`) e de overlays (`addOverlay`) e conversão janela/toque/viewport |
 | `core/Application` | Janela, ciclo de vida mobile/console, retomada do save ou `first.room`, autosave, carregamento `.room` + `.rules` + `.dlg`, transições de sala e loop em passo fixo |
 
 Cada camada é uma biblioteca estática, e o linker recusa dependências proibidas:
@@ -131,7 +133,7 @@ dele acusa todo inicializador designado que omite um campo com valor padrão.
 4. **Mundo (`Game`)**: converte `viewportPoint` via `Camera::viewportToWorld` e
    entrega `Game::onPointerMove` / `Game::onClick`:
    - `pickInteractiveObject` verifica se o clique atingiu algum `SceneObject`
-     visível (`SessionState::isObjectVisible`) que possua regras em `RoomInteractions`,
+     visível (`Scene::isObjectVisible`) que possua regras em `RoomInteractions`,
      escolhendo o objeto mais à frente (`depth()`, ordem exatamente inversa ao
      `std::stable_sort` de `SceneRenderer`).
    - Se atingiu um objeto interativo, registra `PendingInteraction` e calcula a rota
@@ -238,7 +240,17 @@ Um quadro é composto sempre nesta ordem (`SceneRenderer::draw`, depois `Rendere
 2. objetos visíveis e player, por profundidade crescente (`std::stable_sort`: no empate, a ordem do
    arquivo, e o player por cima);
 3. camadas `front`, na ordem do arquivo;
-4. fala, menu de escolhas e, por fim, os `RenderOverlay` das ferramentas.
+4. fala;
+5. UIs registradas em `Renderer::addUi`, por `UiLayer` (`hud`, depois `menu`) e, na mesma camada, na
+   ordem de registro;
+6. `RenderOverlay` das ferramentas;
+7. `UiLayer::cursor`, por cima de tudo.
+
+**UI nova** não muda `Renderer::render`: crie o módulo em `ui/` (layout, hit-test,
+`ViewportUiConsumer`), um `UiPainter` em `graphics/` que receba esse módulo no construtor e registre
+os dois em `core/Application` (`InputRouter::addUiConsumer` e `Renderer::addUi`). O `Renderer` não é
+dono do que registra: o `UiPainter` precisa viver tanto quanto ele desenha. Um recurso novo de que
+todas precisem vira campo de `UiFrame`.
 
 **Camada** (`RoomLayer`, em `Room::layers`) é só imagem. Tem IDs próprios e não participa de
 picking, colisão nem profundidade. A paralaxe não guarda estado: `layerRect` calcula
@@ -254,6 +266,11 @@ sem código próprio. As diferenças são poucas e ficam em lugares conhecidos:
   `Room::validationIssue` recusa clips (e diz "Hotspot" nas mensagens), e as ações de animação do
   `ActionCatalog` recusam o alvo;
 - `ContentCheck` avisa do hotspot não sólido que nenhuma regra cita pelo ID.
+
+**`visible`** (`SceneObject::visible`) é só como o objeto começa. A pergunta "está visível?" tem uma
+resposta: `SessionState::isObjectVisible(sala, objeto)`, o override da sessão ou, sem ele, a
+definição. Desenho, picking, navegação e as condições `object_visible`/`object_hidden` passam por
+ela; por isso as condições recebem a `Room` e não só o ID. O valor autorado nunca vai para o save.
 
 **`baseline`** (`SceneObject::baseline`, relativa ao topo de `bounds`) define
 `SceneObject::depth()`: `bounds.y + baseline`, ou a base de `bounds` quando ausente. É a única

@@ -90,7 +90,7 @@ struct ConditionDescriptor {
     std::string_view keyword;
     std::string_view description;
     ArgSignature args;
-    bool (*evaluate)(ActionArgs args, const SessionState& session, std::string_view roomId);
+    bool (*evaluate)(ActionArgs args, const SessionState& session, const Room& room);
 };
 
 [[nodiscard]] std::span<const EffectDescriptor> effectCatalog();

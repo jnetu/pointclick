@@ -1,6 +1,6 @@
 # M2 — Fundo, camadas e hotspots: plano de execução
 
-**Data:** 14/11/2026 · **Origem:** `docs/ROADMAP.md`, seção 5 (M2) · **Estado:** em andamento; F0 e F1 feitas (M2-01 a M2-10), F2 com M2-11 a M2-13 feitas (M2-14 e M2-15 opcionais, decisão depois do marco B), F3 feita (M2-16 a M2-19), F4 feita (M2-20 a M2-25), F5 feita (M2-26 a M2-28), F6 feita (M2-29 a M2-33, marco C), F7 com M2-34 a M2-36 feitas, próxima M2-37 ·
+**Data:** 14/11/2026 · **Origem:** `docs/ROADMAP.md`, seção 5 (M2) · **Estado:** **concluído em 25/12/2026**, 36 de 38 tarefas; M2-14 e M2-15, opcionais, não foram feitas e seguem como itens abertos no `docs/ROADMAP.md`, seção 5. Este arquivo fica como **histórico**: o estado atual do projeto está no `docs/ROADMAP.md` ·
 **Tamanho:** 38 micro-tarefas, cerca de 6 a 9 dias de trabalho (S ≤ 1 h, M ≤ meio dia, L ≤ 1 dia).
 
 Este documento fatia o M2 em passos pequenos, cada um com **o que toca**, **quando está pronto** e
@@ -135,12 +135,12 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
 | --- | --- | --- | --- |
 | F0 Preparação | M2-01 a M2-03 | rede de segurança e `ObjectFields` | 3/3 |
 | F1 Fundo pintado | M2-04 a M2-10 | **marco A:** um PNG de fundo aparece no lugar do placeholder | 7/7 |
-| F2 Paralaxe e primeiro plano | M2-11 a M2-15 | **marco B:** camadas em movimento e à frente do player | 3/5 (M2-14 e M2-15 opcionais pendentes) |
+| F2 Paralaxe e primeiro plano | M2-11 a M2-15 | **marco B:** camadas em movimento e à frente do player | 3/5 (M2-14 e M2-15 opcionais não feitas; ver `ROADMAP.md`, seção 5) |
 | F3 Profundidade (`baseline`) | M2-16 a M2-19 | player passa atrás de objeto alto | 4/4 |
 | F4 Hotspots | M2-20 a M2-25 | áreas invisíveis clicáveis e paredes invisíveis | 6/6 |
 | F5 Ferramentas | M2-26 a M2-28 | editor/`--exec`/`--check` enxergam tudo | 3/3 |
 | F6 Playground | M2-29 a M2-33 | **marco C:** sala `stage` jogável e testada | 5/5 |
-| F7 Documentação e fechamento | M2-34 a M2-38 | docs, fuzz, verificação completa | 3/5 |
+| F7 Documentação e fechamento | M2-34 a M2-38 | docs, fuzz, verificação completa | 5/5 |
 
 ---
 
@@ -740,15 +740,34 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
   Nenhum defeito achado: `src/` não mudou e não há teste de regressão novo. `ctest` 27/27 na
   `debug` e na `asan`. Só no macOS (AppleClang), e o fuzz cobre parser, validação e gravação, não o
   desenho nem o `ArtCheck`.
-- [ ] **M2-37 · M · Arg. não — Verificação completa.**
+- [x] **M2-37 · M · Arg. não — Verificação completa.**
   `debug`, `asan` e `store` verdes (a loja não deve ter nenhum símbolo de `show hotspots`:
   conferir com `nm`), `format-check`, `pointclick --rooms assets/rooms --check` sem `aviso:`, fuzz,
   sem avisos do compilador. Anotar contagem de testes e data no `docs/ROADMAP.md`.
-- [ ] **M2-38 · S · Arg. não — Fechar o M2 no `ROADMAP.md`.**
+  Feito em 25/12/2026 sobre `5c2d178`, sem mudar código. Os três presets compilados do zero
+  (`--clean-first`) sem nenhum `warning:`: `debug` 27/27, `asan` 27/27 sem relatório, `store` 16/16;
+  121 `TEST_CASE` (80 na loja). **Loja:** `nm -C` sem `DebugEditor`, `DebugOverlay`,
+  `DiagnosticsOverlay` nem `CommandConsole`, `strings` sem "route, diagnostics, hint, hotspots"; a
+  mesma busca acha 57 símbolos e o texto no `debug`. `CommandCatalog` não serve de prova: é nome
+  de arquivo, não de símbolo, e dá 0 também no `debug`; no lugar dele, `commandCatalog`,
+  `findCommand` e `kViewSwitches` dão 4 no `debug` e 0 na loja. **`--check`:** 8 salas, 0 erros, 0
+  avisos. **Fuzz:** 240.012 entradas (20000 por semente), sem crash nem relatório. `format-check`
+  limpo.
+  **Seção 9, item por item:** (1) `stage` de ponta a ponta: `testWalkthroughStage`,
+  `testStagePixels`; (2) os números acima; (3) salas antigas: `testRoomsWithoutLayersSaveUnchanged`
+  (arquivo) e, para pixels, `testBackdropPixelsWithoutLayers` mais uma sonda fora do projeto que
+  gerou 364 quadros das sete salas (todas as entradas, com cliques e caminhada) com o código de
+  `fb0ca8b~1` e com o atual: idênticos (hash de todos os pixels), e um tom de cor trocado em `first` já aparece
+  em 52 deles; (4) arte ausente: `testRoomWithMissingArtStillRuns` e `pointclick_check_missing_art`
+  (sai com 0); (5) M2-38. Só no macOS, com o renderer de software; a janela real é a da M2-33.
+- [x] **M2-38 · S · Arg. não — Fechar o M2 no `ROADMAP.md`.**
   Mover o M2 para a seção 3.1 (com a tabela de "como ficou" e os testes), atualizar o grafo da
   seção 7, o passo 4 da 4.4 e as dependências do M3/M4. Abrir, se valer, um item novo para o que
   ficou de fora (`show_layer` com save v4, hotspot poligonal) e para as opcionais não feitas
   (M2-14, M2-15).
+  Feito em 25/12/2026: M2 na seção 3.1, sobras na 5 (`show_layer`, hotspot poligonal, camada animada,
+  `repeat_x` e o aviso de PNG acima de 4096 px, que a seção 8 previa e não foi feito), tabela 2.1,
+  2.2, 2.3, contagens da 3.2, passo 4 da 4.4, grafo da 7 e a `stage` na 8. Próximo: M3.
 
 ---
 
@@ -756,7 +775,7 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
 
 | Risco | O que fazer |
 | --- | --- |
-| **Textura grande demais**: uma sala de 8192 px de largura pode estourar o limite de textura da GPU em celular (muitos aceitam 4096). | Aviso no `ArtCheck` para PNG de camada acima de 4096 px de lado (junto da M2-10); tiles ficam para o L4. Os playgrounds ficam abaixo disso (a arte do `stage` tem no máximo 640 px de lado, M2-29). |
+| **Textura grande demais**: uma sala de 8192 px de largura pode estourar o limite de textura da GPU em celular (muitos aceitam 4096). | Aviso no `ArtCheck` para PNG de camada acima de 4096 px de lado (junto da M2-10; **não foi feito**, item aberto no `ROADMAP.md`, seção 5); tiles ficam para o L4. Os playgrounds ficam abaixo disso (a arte do `stage` tem no máximo 640 px de lado, M2-29). |
 | **Engasgo no primeiro desenho** de um PNG grande (a carga é síncrona em `SpriteLibrary::imageFor`). | Já é o M9; não mexer aqui. Medido na M2-33: 1,3 a 2,1 ms para os seis PNGs do primeiro quadro da `stage` (pequenos; não vale para arte de tamanho real). |
 | **Costura entre camadas** por coordenada fracionária com a câmera interpolada. | `SDL_RenderTexture` com `float`; conferido na janela real (M2-33): não apareceu costura nem tremor, nada foi arredondado. |
 | **Salas antigas mudando em silêncio** (placeholder, profundidade, ponto de chegada). | M2-02 trava o comportamento antes; M2-07 prova que o arquivo regravado é igual. |
@@ -774,4 +793,4 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
 - Nenhuma sala antiga mudou de arquivo regravado nem de pixel (M2-02/M2-07).
 - Arte ausente continua sendo aviso e quadriculado roxo, nunca erro nem parada.
 - `docs/ROADMAP.md` registra o que foi feito e o que ficou de fora; este arquivo fica como histórico
-  com todas as caixas marcadas.
+  com todas as caixas marcadas, menos as opcionais M2-14 e M2-15.

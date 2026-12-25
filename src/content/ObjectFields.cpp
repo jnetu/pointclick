@@ -54,6 +54,16 @@ constexpr ObjectField kFields[]{
      },
      // Ausente = bounds.h (D4): salas sem baseline regravam iguais.
      [](const SceneObject& object) { return !object.baseline; }},
+    // Como o objeto começa; show_object/hide_object mudam a sessão, nunca este campo.
+    {"visible",
+     [](const std::string& value, SceneObject& object) {
+         if (value != "0" && value != "1") return false;
+         object.visible = value == "1";
+         return true;
+     },
+     [](std::ostream& out, const SceneObject& object) { out << (object.visible ? 1 : 0); },
+     // Só o escondido vai para o arquivo: salas sem a chave regravam iguais.
+     [](const SceneObject& object) { return object.visible; }},
     // Qualquer texto entra; Room::validationIssue recusa ID inválido ou clip ausente.
     {"animation.initial",
      [](const std::string& value, SceneObject& object) {

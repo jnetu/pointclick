@@ -1,6 +1,7 @@
 #include "game/Dialogue.hpp"
 
 #include "game/Identifier.hpp"
+#include "game/Room.hpp"
 #include "game/ScriptHost.hpp"
 #include "game/ScriptRunner.hpp"
 #include "game/SessionState.hpp"
@@ -19,11 +20,11 @@ std::string dialogueStepError(const InteractionEffect& effect, const Room* room)
 }
 
 bool choiceAvailable(const DialogueChoice& choice, const DialogueNode& node,
-                     const SessionState& session, const std::string_view roomId) {
-    if (choice.once && session.dialogueChoiceTaken(roomId, node.id, choice.id)) return false;
+                     const SessionState& session, const Room& room) {
+    if (choice.once && session.dialogueChoiceTaken(room.id, node.id, choice.id)) return false;
     return std::all_of(choice.conditions.begin(), choice.conditions.end(),
                        [&](const InteractionCondition& condition) {
-                           return condition.evaluate(session, roomId);
+                           return condition.evaluate(session, room);
                        });
 }
 } // namespace
@@ -133,7 +134,7 @@ void DialoguePlayer::settle(ScriptRunner& runner, ScriptHost& host) {
         if (phase_ == DialoguePhase::lines) {
             options_.clear();
             for (const DialogueChoice& choice : node_->choices) {
-                if (choiceAvailable(choice, *node_, host.session(), host.roomId())) {
+                if (choiceAvailable(choice, *node_, host.session(), host.room())) {
                     options_.push_back(&choice);
                 }
             }
@@ -159,7 +160,7 @@ void DialoguePlayer::settle(ScriptRunner& runner, ScriptHost& host) {
 bool DialoguePlayer::choose(const std::size_t index, ScriptRunner& runner, ScriptHost& host) {
     if (phase_ != DialoguePhase::choosing || index >= options_.size()) return false;
     const DialogueChoice& choice = *options_[index];
-    if (choice.once) host.session().markDialogueChoice(host.roomId(), node_->id, choice.id);
+    if (choice.once) host.session().markDialogueChoice(host.room().id, node_->id, choice.id);
     afterReply_ = choice.next.empty() ? nullptr : dialogues_->findNode(choice.next);
     options_.clear();
     phase_ = DialoguePhase::reply;

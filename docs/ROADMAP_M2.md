@@ -1,6 +1,6 @@
 # M2 — Fundo, camadas e hotspots: plano de execução
 
-**Data:** 14/11/2026 · **Origem:** `docs/ROADMAP.md`, seção 5 (M2) · **Estado:** em andamento; F0 e F1 feitas (M2-01 a M2-10), F2 com M2-11 a M2-13 feitas (M2-14 e M2-15 opcionais, decisão depois do marco B), F3 feita (M2-16 a M2-19), F4 feita (M2-20 a M2-25), F5 feita (M2-26 a M2-28), F6 com M2-29 a M2-31 feitas, próxima M2-32 ·
+**Data:** 14/11/2026 · **Origem:** `docs/ROADMAP.md`, seção 5 (M2) · **Estado:** em andamento; F0 e F1 feitas (M2-01 a M2-10), F2 com M2-11 a M2-13 feitas (M2-14 e M2-15 opcionais, decisão depois do marco B), F3 feita (M2-16 a M2-19), F4 feita (M2-20 a M2-25), F5 feita (M2-26 a M2-28), F6 com M2-29 a M2-32 feitas, próxima M2-33 ·
 **Tamanho:** 38 micro-tarefas, cerca de 6 a 9 dias de trabalho (S ≤ 1 h, M ≤ meio dia, L ≤ 1 dia).
 
 Este documento fatia o M2 em passos pequenos, cada um com **o que toca**, **quando está pronto** e
@@ -139,7 +139,7 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
 | F3 Profundidade (`baseline`) | M2-16 a M2-19 | player passa atrás de objeto alto | 4/4 |
 | F4 Hotspots | M2-20 a M2-25 | áreas invisíveis clicáveis e paredes invisíveis | 6/6 |
 | F5 Ferramentas | M2-26 a M2-28 | editor/`--exec`/`--check` enxergam tudo | 3/3 |
-| F6 Playground | M2-29 a M2-33 | **marco C:** sala `stage` jogável e testada | 3/5 |
+| F6 Playground | M2-29 a M2-33 | **marco C:** sala `stage` jogável e testada | 4/5 |
 | F7 Documentação e fechamento | M2-34 a M2-38 | docs, fuzz, verificação completa | 0/5 |
 
 ---
@@ -642,13 +642,39 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
   Passa sozinho e com `--order-by=rand` (sementes 1, 7, 42, 1234, 99999). Mutações na sala, cada
   uma falhando o teste: cerca sem `type = solid`, pilar sólido inteiro (`collision = 0,0,96,296`),
   pilar sem `baseline`, pilar como decoração, `window` sem regra e a curinga trocada de objeto.
-- [ ] **M2-32 · M · Arg. sim — Pixels da `stage` em frame headless.**
+- [x] **M2-32 · M · Arg. sim — Pixels da `stage` em frame headless.**
   Em `tests/SpriteTests.cpp`: frame da sala real com a câmera no início e no fim da sala; o céu
   (fator 0,2) anda menos que o chão (fator 1); a folhagem (fator 1,3) cobre o player na posição
   marcada; o pilar cobre o player só acima da baseline. Mutação conferida: trocar `plane` ou
   `scroll_factor` de uma camada falha o teste. Use a régua da M2-29 (marca *k* em x = 128·*k*,
   8·(*k* + 1) de comprimento) e as cores das constantes de `scripts/make_playground_art.py`; amostre
   no meio de uma marca (largura 8), longe das bordas que o vizinho mais próximo pode mover em 1 px.
+  Feito em 25/12/2026 direto (um arquivo só), sem mudar a sala, a arte nem a engine; nenhum bug
+  encontrado. `testStagePixels` carrega `stage.room` pela `RoomLibrary` (PNGs e player reais) e
+  confere que o player ficou onde foi pedido (posição bloqueada seria trocada pela livre mais
+  próxima). Fatores, posições e cores estão escritos no teste, não lidos da sala.
+  **Paralaxe:** nos dois spawns (câmera 0 e 1280), cada marca é conferida pela coluna (meio, e 4 px
+  para fora dos dois lados) e pelo comprimento (4 px antes e depois da ponta). Câmera 0: céu 2 e 7,
+  colinas 1 e 6, chão 1 e 6; câmera 1280: céu 7 e 11, colinas 6 e 11, chão 13 e 18. A marca 7 do
+  céu vai de 896 a 640 e a 6 das colinas de 768 a 128. A folhagem (1,3) é conferida pela borda
+  esquerda do pé escuro dos arbustos (y 704).
+  **Folhagem:** pés em 320, 640 (câmera 0) e 1000, 640 (câmera 360); no pixel da manga do player
+  (330, 600 e 650, 600 na tela) sai a cor da folha, e o mesmo frame sem a camada mostra o player.
+  **Pilar:** a base com padding (y 508 a 544) fecha as células de 32 inteiras, então os pés só param
+  acima de y 480 ou a partir de 576. Nessas posições não existe pixel opaco do player comum aos dois
+  casos (atrás ele acaba em y 476, na frente começa em 482, medido em todos os clips). Por isso são
+  dois pixels, cada um com o seu controle: 954, 438 com os pés em 470 (pedra; player quando a
+  sala não tem o pilar) e 954, 509 com os pés em 580 (player; pedra com os pés em 470). O **mesmo**
+  pixel (954, 497) é comparado com os pés em 534 e 538 numa cópia da sala em memória em que só a
+  colisão do pilar sai (`type = decoration`): não é um frame jogável, mas arte, `bounds` e
+  `baseline` são os da sala.
+  **Mutações** em `stage.room`, desfeitas, cada uma falhando o teste: folhagem em `back`; céu 0,3 e
+  0,25; colinas 0,6 e 0,45; chão 0,9 e 0,95; folhagem 1; pilar sem `baseline`, com 200 e com 290.
+  Com céu 0,3, colinas 0,6 e chão 0,9 a coluna continua certa e só o comprimento acusa.
+  **Limitação:** sem `baseline` a profundidade só vai de 536 a 540, faixa em que ninguém pode parar;
+  quem acusa essa mutação (e a de 290) é a cópia sem colisão. Nos frames jogáveis só uma `baseline`
+  bem menor aparece (200: o player com os pés em 470 passa para a frente).
+  Passa sozinho e com `--order-by=rand` (sementes 1, 42 e 1234); `ctest` 27/27 na `debug`.
 - [ ] **M2-33 · S · Arg. sim — Janela real (manual).**
   Abrir `pointclick --rooms assets/rooms --room stage west` numa janela Metal e conferir: nenhuma
   costura nas bordas das camadas ao rolar, paralaxe suave com o VSync, `show hotspots 1` mostra os

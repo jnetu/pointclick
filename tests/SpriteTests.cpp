@@ -24,6 +24,7 @@
 #include <initializer_list>
 #include <iterator>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -1331,6 +1332,187 @@ TEST_CASE("testIndexedStageArt") {
     sprites.clear();
     SDL_DestroyRenderer(renderer);
     SDL_DestroySurface(output);
+    SDL_Quit();
+}
+
+// M2-32: the shipped `stage` room, drawn headless from its real files. The numbers below are the
+// ones of scripts/make_playground_art.py and docs/ROADMAP_M2.md (M2-29/M2-30), written out here
+// on purpose: read from the room, a wrong factor there would move the expectation along with it.
+TEST_CASE("testStagePixels") {
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+    SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software");
+    REQUIRE(SDL_Init(SDL_INIT_VIDEO));
+    SDL_Window* window = SDL_CreateWindow("Stage pixels", 1280, 720, SDL_WINDOW_HIDDEN);
+    REQUIRE(window);
+    Renderer renderer;
+    REQUIRE(renderer.initialize(window));
+
+    RoomLibrary library;
+    std::string error;
+    REQUIRE(library.open(std::filesystem::path(POINTCLICK_SOURCE_DIR) / "assets/rooms", error));
+    renderer.setSpriteRoot(library.spritesDirectory());
+    const RoomLoadResult loaded = library.loadRoom("stage.room");
+    INFO(loaded.error);
+    REQUIRE(loaded.room);
+    const Room& stage = *loaded.room;
+
+    // One frame of `room` with the player standing at `feet`, a place it can really stand on (a
+    // blocked start would be moved to the nearest free one), and the camera where it should be.
+    const auto renderAt = [&](Room room, const SDL_FPoint feet, const float cameraX) {
+        room.playerStart = feet;
+        const Game game(std::move(room));
+        const SDL_FPoint standing = game.scene().player().feet();
+        INFO("feet asked " << feet.x << "," << feet.y << ", got " << standing.x << ","
+                           << standing.y);
+        REQUIRE((standing.x == feet.x && standing.y == feet.y));
+        REQUIRE(game.scene().camera().position().x == cameraX);
+        renderer.render(game, 1.0F);
+        SDL_Surface* frame = SDL_RenderReadPixels(SDL_GetRenderer(window), nullptr);
+        REQUIRE((frame && frame->w == 1280 && frame->h == 720));
+        return frame;
+    };
+    const auto same = [](const SDL_Color a, const SDL_Color b) {
+        return a.r == b.r && a.g == b.g && a.b == b.b;
+    };
+    const auto text = [](const SDL_Color color) {
+        return std::to_string(color.r) + "," + std::to_string(color.g) + ","
+               + std::to_string(color.b);
+    };
+    // The opaque blues of player_*.png, which the stage art never uses (RESERVED in the script).
+    const auto isPlayer = [&](const SDL_Color color) {
+        constexpr SDL_Color blues[]{
+            {12, 54, 87, 255}, {61, 127, 178, 255}, {134, 171, 200, 255}, {190, 213, 231, 255}};
+        return std::ranges::any_of(blues, [&](const SDL_Color blue) { return same(color, blue); });
+    };
+
+    // 1. Parallax. Mark k starts at x = 128k of its layer, 8 wide and 8(k + 1) long, so it lands
+    // on the screen at 128k - camera * factor. The shifts at the end of the room (256, 640, 1280)
+    // are all multiples of 128, so a wrong factor can still leave some mark on the expected
+    // column (0.3 for the sky does): the length is what tells which mark it is.
+    struct Ruler {
+        const char* id;
+        float factor;
+        int baseY;  // the edge the marks start from
+        int growth; // 1: hanging down from it, -1: rising from it
+        SDL_Color color;
+    };
+    constexpr Ruler sky{"sky", 0.2F, 0, 1, {120, 36, 44, 255}};
+    constexpr Ruler hills{"hills", 0.5F, 280, -1, {186, 200, 120, 255}};
+    constexpr Ruler ground{"ground", 1.0F, 720, -1, {64, 40, 24, 255}};
+    const auto expectMark = [&](SDL_Surface* frame, const float cameraX, const Ruler& ruler,
+                                const int k) {
+        const int left = static_cast<int>(
+                std::lround(static_cast<float>(128 * k) - cameraX * ruler.factor));
+        const int length = 8 * (k + 1);
+        const auto isMark = [&](const int x, const int along) {
+            const int y = ruler.growth > 0 ? ruler.baseY + along : ruler.baseY - 1 - along;
+            return same(pixel(frame, x, y), ruler.color);
+        };
+        INFO(std::string(ruler.id) << " mark " << k << " with the camera at " << cameraX
+                                   << ": expected at x " << left << ", " << length << " long");
+        // Column: the middle of the mark, and 4 px out of it on both sides.
+        CHECK(isMark(left + 4, length / 2));
+        CHECK(!isMark(left - 4, length / 2));
+        CHECK(!isMark(left + 12, length / 2));
+        // Length: 4 px before and after its end. The neighbours differ by 8.
+        CHECK(isMark(left + 4, length - 4));
+        CHECK(!isMark(left + 4, length + 4));
+    };
+    // The bushes (front, 1.3) have no ruler: the left edge of their dark foot says where they are.
+    const auto expectBush = [&](SDL_Surface* frame, const float cameraX, const int layerX) {
+        constexpr SDL_Color leafDark{38, 92, 46, 255};
+        const int left = static_cast<int>(std::lround(static_cast<float>(layerX) - cameraX * 1.3F));
+        INFO("bush " << layerX << " with the camera at " << cameraX << ": expected at x " << left);
+        CHECK(same(pixel(frame, left + 4, 704), leafDark));
+        CHECK(!same(pixel(frame, left - 4, 704), leafDark));
+    };
+    // Marks clear of the wall (x 360 to 600), the pillar, the bushes and the player, who stands on
+    // the two spawns. Sky 7 and hills 6 are on both frames: 896 -> 640 and 768 -> 128.
+    SDL_Surface* start = renderAt(stage, {160.0F, 450.0F}, 0.0F);
+    for (const int k : {2, 7}) expectMark(start, 0.0F, sky, k);
+    for (const int k : {1, 6}) expectMark(start, 0.0F, hills, k);
+    for (const int k : {1, 6}) expectMark(start, 0.0F, ground, k);
+    expectBush(start, 0.0F, 224);
+    SDL_DestroySurface(start);
+    SDL_Surface* end = renderAt(stage, {2400.0F, 450.0F}, 1280.0F);
+    for (const int k : {7, 11}) expectMark(end, 1280.0F, sky, k);
+    for (const int k : {6, 11}) expectMark(end, 1280.0F, hills, k);
+    for (const int k : {13, 18}) expectMark(end, 1280.0F, ground, k);
+    expectBush(end, 1280.0F, 1760);
+    SDL_DestroySurface(end);
+
+    // 2. Foliage over the player: feet inside a bush, first with the camera at 0 and then at 360,
+    // where the bush of layer x 992 is on the screen from 524 (992 - 1.3 * 360). The sample is on
+    // the player's sleeve; the same frame without the layer shows the player there.
+    constexpr SDL_Color leaf{58, 128, 60, 255};
+    Room bare = stage;
+    REQUIRE(std::erase_if(bare.layers, [](const RoomLayer& layer) { return layer.id == "foliage"; })
+            == 1);
+    struct InBush {
+        SDL_FPoint feet;
+        float cameraX;
+        int bush;
+    };
+    for (const InBush& at :
+         {InBush{{320.0F, 640.0F}, 0.0F, 224}, InBush{{1000.0F, 640.0F}, 360.0F, 992}}) {
+        const int x = static_cast<int>(at.feet.x - at.cameraX) + 10;
+        constexpr int y = 600;
+        SDL_Surface* covered = renderAt(stage, at.feet, at.cameraX);
+        const SDL_Color over = pixel(covered, x, y);
+        expectBush(covered, at.cameraX, at.bush);
+        SDL_DestroySurface(covered);
+        SDL_Surface* uncovered = renderAt(bare, at.feet, at.cameraX);
+        const SDL_Color under = pixel(uncovered, x, y);
+        SDL_DestroySurface(uncovered);
+        INFO("pixel " << x << "," << y << ": " << text(over) << " with the foliage, " << text(under)
+                      << " without it");
+        CHECK(same(over, leaf));
+        CHECK(isPlayer(under));
+    }
+
+    // 3. The pillar by depth (240 + 296 = 536), the camera at 308 in every frame. Samples are in
+    // room units, on the plain stone of the shaft (between two flutes) and on a sleeve or the head.
+    constexpr SDL_Color stone{222, 214, 196, 255};
+    constexpr float pillarCamera = 948.0F - 640.0F;
+    Room open = stage;
+    REQUIRE(std::erase_if(open.scenery,
+                          [](const SceneObject& object) { return object.id == "pillar"; })
+            == 1);
+    const auto atPillar = [&](const Room& room, const float feetY, const int x, const int y) {
+        SDL_Surface* frame = renderAt(room, {948.0F, feetY}, pillarCamera);
+        const SDL_Color color = pixel(frame, x - static_cast<int>(pillarCamera), y);
+        SDL_DestroySurface(frame);
+        return color;
+    };
+    const auto expectStone = [&](const std::string& what, const SDL_Color color) {
+        INFO(what << ": " << text(color));
+        CHECK(same(color, stone));
+    };
+    const auto expectPlayer = [&](const std::string& what, const SDL_Color color) {
+        INFO(what << ": " << text(color));
+        CHECK(isPlayer(color));
+    };
+    // Where the player can stand: the solid base closes the 32-unit cells from y 480 to 576, so
+    // the feet are at 470 (behind) or 580 (in front). The two bodies share no opaque row there,
+    // so each pose has its own sample and its own control: the player with no pillar in the room,
+    // the pillar with the player somewhere else.
+    expectStone("behind, feet at 470", atPillar(stage, 470.0F, 954, 438));
+    expectPlayer("feet at 470, no pillar", atPillar(open, 470.0F, 954, 438));
+    expectPlayer("in front, feet at 580", atPillar(stage, 580.0F, 954, 509));
+    expectStone("the same pixel, feet at 470", atPillar(stage, 470.0F, 954, 509));
+    // One pixel, opaque in both, with the feet 2 units above and below 536. Nobody can stand
+    // there, so the pillar of this copy has no collision; its art, bounds and baseline are the
+    // shipped ones. Without the baseline the depth would be 540 and the pillar would cover 538.
+    Room passable = stage;
+    const auto pillar = std::ranges::find(passable.scenery, std::string("pillar"),
+                                          &SceneObject::id);
+    REQUIRE(pillar != passable.scenery.end());
+    pillar->type = SceneObjectType::decoration;
+    expectStone("feet at 534", atPillar(passable, 534.0F, 954, 497));
+    expectPlayer("feet at 538", atPillar(passable, 538.0F, 954, 497));
+
+    renderer.shutdown();
+    SDL_DestroyWindow(window);
     SDL_Quit();
 }
 

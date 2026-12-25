@@ -102,6 +102,7 @@ soltar. Sem dedo na tela não existe "apontar".
   - Botão direito e botão norte (livre hoje) viram `TranslatedInput::secondaryPressed`; o `InputRouter`
     barra no painel do editor e entrega a `Game::onSecondary`. Menu de diálogo e cutscene já a ignoram.
   - Regras `look` em `first` e `items`, incluindo `[look *]`; passo `look` no `WalkthroughDriver`.
+    `testExecLooksWithoutWalking` passa a usar a sala real, sem a cópia com regras acrescentadas.
   - Aviso do T4 no `--check`, com fixture.
   - *Prova:* roteamento dos dois dispositivos em `EditorTests.cpp`, percurso das duas salas, botão
     direito numa janela real.
@@ -132,7 +133,8 @@ soltar. Sem dedo na tela não existe "apontar".
   - *Prova:* `testApproachAndFacing` (clique, `use_item`, `walk_to`, ponto bloqueado), erro com linha
     para ponto fora da sala, percurso das duas salas.
 - [ ] **M3-08 (S) Fechamento.** Não recebe sobra de nenhuma tarefa.
-  - Presets do zero e fuzz longo; quadros das salas de antes e depois do M3 iguais sem ponteiro.
+  - Presets do zero e fuzz longo; com os arquivos de sala de antes do M3, os quadros do código
+    antigo e do novo são iguais.
   - Decidir se o hotspot poligonal vale a pena, agora com o rótulo mostrando onde o retângulo incomoda.
   - `ROADMAP.md`: M3 na 3.1, próximo passo M4. Este arquivo vira histórico.
 
@@ -143,6 +145,7 @@ da 08. Dá para parar depois de qualquer tarefa sem nada pela metade.
 
 - **Toque sem aparelho.** Só eventos sintéticos provam a T1 até existir um build de celular.
 - **A M3-05 é a maior.** Dividi-la recria as pontas que esta revisão tirou. Se passar de um dia, a parte
-  que pode sair inteira é a do rótulo no toque (T6): sem ela, o toque fica como na M3-04, sem rótulo.
+  que pode sair inteira é a do rótulo no toque (T6): vira uma tarefa própria, e até lá o toque funciona
+  como na M3-04, sem rótulo.
 - **`approach` muda o alcance.** É onde C11 (player "ajeitando" os pés) pode voltar; manter os testes
   dele verdes.

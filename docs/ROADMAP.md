@@ -372,8 +372,8 @@ pronto; as sobras dele não bloqueiam nada.
     primeiro quadro; falta um relógio de sala em `Scene`, fora do save.
   - **`repeat_x`** (M2-15): imagem lado a lado para céus e chãos longos; chave nova no `.room`.
   - O aviso de PNG acima de 4096 px, previsto no M2 e nunca feito, foi para o M9.
-- **M3 — Verbos, hover e cursor.** *Em andamento (2 de 8).* Depende de M1, D1 e M2, todos prontos. Plano em 11
-  tarefas e decisões em [`ROADMAP_M3.md`](ROADMAP_M3.md): `TriggerCatalog` e o verbo `look`, ação
+- **M3 — Verbos, hover e cursor.** *Em andamento (2 de 8).* Depende de M1, D1 e M2, todos prontos. Plano em 8
+  tarefas, cada uma fechada em si, e decisões em [`ROADMAP_M3.md`](ROADMAP_M3.md): `TriggerCatalog` e o verbo `look`, ação
   secundária (botão direito, toque longo), objeto apontado com rótulo e cursor, e `name`,
   `approach` e `facing` por objeto. `talk` e `pick_up` ficam de fora: sem um jeito próprio de
   dispará-los seriam sinônimos de `interact`, e com o catálogo cada um custa uma entrada.

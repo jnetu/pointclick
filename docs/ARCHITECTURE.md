@@ -15,6 +15,7 @@ a renderização e as ferramentas de edição têm responsabilidades separadas.
 | `content/DialogueFiles` | Parser, validação por linha e gravação atômica dos arquivos companheiros `.dlg` |
 | `content/TextFormat` | Tokenizer comum (comentários, aspas, instruções do catálogo), leitura SDL, gravação atômica e o texto dos números (`number`: o decimal mais curto que relê o mesmo `float`, sem depender de locale) |
 | `content/SpriteFields` | Leitura e gravação dos campos de um clip, independente da sala |
+| `content/ObjectFields` | Tabela dos campos escalares de `[object]` e `[hotspot]` (`bounds`, `color`, `type`, `collision`, `baseline`, `animation.initial`): chave, leitura, gravação e quando omitir. Campo novo de objeto = uma entrada. `isArtKey` diz o que um hotspot recusa; `RoomFieldValues` lê e grava números, cores e retângulos também para a sala |
 | `tests/support/RoomPresets` | Sala, sprites e regras de exemplo em C++ **só para testes** (target `pointclick_test_support`; nem o jogo nem o leitor de salas os linkam) |
 | `content/ActorFiles` | Leitura de `assets/actors/<id>.actor`: clips de um ator compartilhados por todas as salas |
 | `content/RoomLibrary` | Layout dos assets (`rooms/`, `actors/`, `sprites/`) e carga de sala + `.rules` + `.dlg` validados juntos; usado pelo jogo e pelo editor |
@@ -22,9 +23,9 @@ a renderização e as ferramentas de edição têm responsabilidades separadas.
 | `content/ArtCheck` | Avisos de arte que o jogo consegue substituir: PNG ausente/ilegível (só o cabeçalho, via `SDL_IOStream`), corte que não cabe (`clipFitsImage`, de `game/SpriteClip`), clip sem arquivo e fonte ausente (lista de fontes injetada). Usado pelo `--check` e por `Application` ao carregar cada sala; nunca recusa nada |
 | `core/CommandLine` | Opções `--rooms`, `--new-game`, `--no-save`, `--room <sala> [spawn]`, `--check`, lidas sem SDL (`pointclick_cli`, testável) |
 | `game/Room` | Dados da sala, validação, escala, velocidade e limites |
-| `game/SceneObject` | Identidade, desenho, tipo e base local de colisão |
+| `game/SceneObject` | Objeto da sala: identidade, clips, tipo, base local de colisão, `baseline` opcional e a marca `hotspot`; `depth()` é a profundidade única do objeto |
 | `game/SpriteClip` | Definição de arquivo, corte, tempo e âncora visual de um sprite |
-| `game/RoomLayer` | Camada pintada da sala (`[layer]`, M2): imagem, plano `back`/`front`, posição, tamanho e `scroll_factor`; contas puras `layerRect` e `layerCoversViewport` |
+| `game/RoomLayer` | Camada pintada da sala (`[layer]`): imagem, plano `back`/`front`, posição, tamanho e `scroll_factor`; contas puras `layerRect`, `layerCoversViewport`, `layerCoverSize` e `hasLayers`, usadas pelo desenho, pelo `ArtCheck` e pelas ferramentas |
 | `game/Animation` | Clips nomeados e reprodução por entidade |
 | `game/ObjectAnimations` | Estado de reprodução dos objetos, por ID, preservado nas edições |
 | `game/SessionState` | Progresso persistente da partida: flags/contadores, inventário e overrides por sala/objeto; `snapshot()`/`restore()` por valor (`SessionSnapshot`) para o save |
@@ -47,7 +48,7 @@ a renderização e as ferramentas de edição têm responsabilidades separadas.
 | `debug/CommandCatalog` | Catálogo dos comandos do editor e do `--exec` (`CommandDescriptor`: nome, uso, descrição, função). `help`, a lista do painel e o "Use:" dos comandos novos saem daqui |
 | `debug/CommandConsole` | Lado de comando das ferramentas, sem entrada nem desenho: estado compartilhado (biblioteca de salas, recarga de arte, pontos de `undo`/`reset`, `DebugViews`, sala do `newgame`) e `execute(linha, game)` → `CommandResult{ok, output}` |
 | `debug/CommandScript` | Execução headless (`--exec`/`--exec-file`): o mesmo console sobre um jogo novo, assentando a simulação a 60 Hz depois de cada comando e carregando as salas pedidas por `RoomChangeRequested` com `enterRoom` |
-| `debug/DebugOverlay` | `RenderOverlay` da ferramenta: com o editor ativo, guias de objetos, rota e cruz de destino, painel técnico e painel do editor (`DebugEditor::panelRect()`); fechado, só a dica de como abrir. Cada visão liga/desliga por `DebugViews` (`show <visão> <0\|1>`) |
+| `debug/DebugOverlay` | `RenderOverlay` da ferramenta: com o editor ativo, guias de objetos, hotspots, camadas, rota e cruz de destino, painel técnico e painel do editor (`DebugEditor::panelRect()`); fechado, só a dica de como abrir. Cada visão liga/desliga por `DebugViews` (`show <visão> <0\|1>`) |
 | `debug/DiagnosticsOverlay` | Textos técnicos de posição, sala, câmera e viewport fixa, desenhados pelo `DebugOverlay` |
 | `input/InputSystem` | Traduz mouse/teclado, toque (sem duplicação sintética), gamepad (hotplug, `moveAxis` com *deadzone* e cursor virtual) e ciclo de vida |
 | `input/InputRouter` | Cadeia de consumo por prioridade: Ciclo de Vida → `ToolInputConsumer` opcional → `ViewportUiConsumer` (UIs de gameplay) → `Game` |
@@ -60,9 +61,9 @@ a renderização e as ferramentas de edição têm responsabilidades separadas.
 | `graphics/TextRenderer` | SDL3_ttf: implementa `TextMetrics`, cache de `TTF_Text` por (papel, linha) com descarte por desuso, atlas de glifos do *text engine*, contorno escuro, desenho 1:1 em pixels de saída (DPI), fallback para a fonte de debug por papel |
 | `graphics/SpeechRenderer` | Desenha `Scene::floatingText` com `SpeechLayout`, ancorada em `EntityRenderer::playerRect` |
 | `graphics/RoomBackdropRenderer` | Parede, chão e linhas de perspectiva deslocados pela câmera (só em sala sem camada `back`, D8) |
-| `graphics/LayerRenderer` | Camadas `[layer]` de um plano, na ordem do arquivo, no retângulo de `layerRect` (paralaxe), via `SpriteLibrary`; pula a camada cujo retângulo não cruza a viewport (`World::intersectsViewport`). `SceneRenderer` chama `back` antes dos objetos e `front` depois do player |
+| `graphics/LayerRenderer` | Camadas `[layer]` de um plano, na ordem do arquivo, no retângulo de `layerRect` (paralaxe), via `SpriteLibrary` (sempre no primeiro quadro do corte: camada não anima); pula a camada cujo retângulo não cruza a viewport (`World::intersectsViewport`). `SceneRenderer` chama `back` antes dos objetos e `front` depois do player |
 | `graphics/EntityRenderer` | Desenho do player e dos objetos deslocados pela câmera |
-| `graphics/SceneRenderer` | Ordenação por profundidade e composição da cena (filtrando objetos ocultos em `SessionState`) |
+| `graphics/SceneRenderer` | Composição da cena na ordem de "Camadas, hotspots e `baseline`" e ordenação de objetos e player por profundidade (sem os hotspots e sem os objetos ocultos em `SessionState`) |
 | `graphics/SpriteLibrary` | Carregamento de PNG, cache de texturas por arquivo (mantido nas edições; descarta o que ficou duas trocas de sala sem uso), corte e quadriculado de substituição |
 | `graphics/RenderOverlay` | Ponto de extensão para camadas desenhadas por cima (a ferramenta de debug se registra aqui) |
 | `graphics/Renderer` | Ciclo de desenho, apresentação lógica `1280×720` com letterbox, cursor virtual do controle e conversão janela/toque/viewport |
@@ -177,7 +178,7 @@ consome texto e teclas de edição. As alterações passam por `Game::applyRoom`
 ele valida os dados e prepara uma nova navegação (já considerando os overrides de
 visibilidade e `solidOverride` do `SessionState`) antes de substituir o estado.
 Quem lê um `.room` recebe os erros de `Room::validationIssue` já com `Linha N:`:
-`RoomFiles::load` guarda a linha de cada cabeçalho `[object]`/`[spawn]`/`[layer]` e de cada chave e só
+`RoomFiles::load` guarda a linha de cada cabeçalho (`[object]`/`[hotspot]`, `[spawn]`, `[layer]`) e de cada chave e só
 traduz o achado (`RoomValidationIssue`: sujeito, posição, campo) para a linha; as regras
 continuam em `Room`, sem cópia no loader.
 Uma edição rejeitada não altera sala, regras, posição ou rota. Uma edição aceita
@@ -229,6 +230,45 @@ são encontrados abrindo o arquivo pelo SDL: `std::filesystem::exists` não enxe
 do APK e só é consultado, depois de uma abertura que falhou, para separar "ilegível" de
 "ausente".
 
+## Camadas, hotspots e `baseline`
+
+Um quadro é composto sempre nesta ordem (`SceneRenderer::draw`, depois `Renderer::render`):
+
+1. camadas `back`, na ordem do arquivo, ou o `RoomBackdropRenderer` se a sala não tem nenhuma;
+2. objetos visíveis e player, por profundidade crescente (`std::stable_sort`: no empate, a ordem do
+   arquivo, e o player por cima);
+3. camadas `front`, na ordem do arquivo;
+4. fala, menu de escolhas e, por fim, os `RenderOverlay` das ferramentas.
+
+**Camada** (`RoomLayer`, em `Room::layers`) é só imagem. Tem IDs próprios e não participa de
+picking, colisão nem profundidade. A paralaxe não guarda estado: `layerRect` calcula
+`position - câmera × scroll_factor` com a mesma câmera interpolada do resto do mundo.
+
+**Hotspot** (`[hotspot <id>]`) não é um tipo novo: é um `SceneObject` com `hotspot = true`, em
+`Room::scenery`, no mesmo espaço de IDs dos objetos. Por isso regras, `use_item`, `walk_to`,
+`show_object`/`hide_object`, `set_solid`, navegação e `SessionState` o tratam como qualquer objeto,
+sem código próprio. As diferenças são poucas e ficam em lugares conhecidos:
+
+- não desenha (`SceneRenderer` o deixa fora da lista e `EntityRenderer::drawObject` volta cedo);
+- não tem arte: `RoomFiles::load` recusa as chaves de `ObjectFields::isArtKey`,
+  `Room::validationIssue` recusa clips (e diz "Hotspot" nas mensagens), e as ações de animação do
+  `ActionCatalog` recusam o alvo;
+- `ContentCheck` avisa do hotspot não sólido que nenhuma regra cita pelo ID.
+
+**`baseline`** (`SceneObject::baseline`, relativa ao topo de `bounds`) define
+`SceneObject::depth()`: `bounds.y + baseline`, ou a base de `bounds` quando ausente. É a única
+fonte de profundidade de um objeto, e três consumidores a usam: o desenho (`SceneRenderer`), o
+picking (`pickInteractiveObject`, na ordem visual inversa) e o ponto de chegada de objeto não
+sólido (`interactionApproachPoint`; o sólido usa a borda de baixo da base de colisão). Não calcule
+profundidade com `bounds.y + bounds.h` em outro lugar.
+
+**Nada disso muda o save.** Camada, `hotspot` e `baseline` são definição. O progresso de um hotspot
+(visível, sólido) usa os mesmos overrides por `roomId + objectId` de um objeto, com as mesmas
+chaves de `save.slot`.
+
+O formato editável, com chaves, limites e mensagens, está em `docs/GAME_DESIGN.md`, seção "Camadas,
+hotspots e profundidade".
+
 ## Adicionar um parâmetro numérico
 
 1. Adicione o campo e seu padrão em `Room.hpp`.
@@ -273,7 +313,7 @@ na fachada; crie um tipo de evento em `game/GameEvent.hpp` e emita no `Game`.
 ## Separação Tripla de Estado e Interações Declarativas
 
 O projeto separa estritamente três categorias de estado:
-1. **Definições Autoradas (`Room`, `SceneObject`, `SpriteClip`, `RoomInteractions`)**:
+1. **Definições Autoradas (`Room`, `RoomLayer`, `SceneObject`, `SpriteClip`, `RoomInteractions`)**:
    Imutáveis durante o gameplay; carregadas de `.room` e `.rules` ou de presets C++.
 2. **Estado de Simulação Local (`Player`, `Camera`, `Navigation`, `ObjectAnimations`, `PendingInteraction`)**:
    Estado volátil da sala atual, agrupado em `Scene`, avançado por `Game::tick(dt)` e lido

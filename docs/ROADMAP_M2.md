@@ -1,6 +1,6 @@
 # M2 — Fundo, camadas e hotspots: plano de execução
 
-**Data:** 14/11/2026 · **Origem:** `docs/ROADMAP.md`, seção 5 (M2) · **Estado:** em andamento; F0 e F1 feitas (M2-01 a M2-10), F2 com M2-11 a M2-13 feitas (M2-14 e M2-15 opcionais, decisão depois do marco B), F3 feita (M2-16 a M2-19), F4 feita (M2-20 a M2-25), F5 feita (M2-26 a M2-28), F6 feita (M2-29 a M2-33, marco C), próxima M2-34 ·
+**Data:** 14/11/2026 · **Origem:** `docs/ROADMAP.md`, seção 5 (M2) · **Estado:** em andamento; F0 e F1 feitas (M2-01 a M2-10), F2 com M2-11 a M2-13 feitas (M2-14 e M2-15 opcionais, decisão depois do marco B), F3 feita (M2-16 a M2-19), F4 feita (M2-20 a M2-25), F5 feita (M2-26 a M2-28), F6 feita (M2-29 a M2-33, marco C), F7 com M2-34 e M2-35 feitas, próxima M2-36 ·
 **Tamanho:** 38 micro-tarefas, cerca de 6 a 9 dias de trabalho (S ≤ 1 h, M ≤ meio dia, L ≤ 1 dia).
 
 Este documento fatia o M2 em passos pequenos, cada um com **o que toca**, **quando está pronto** e
@@ -140,7 +140,7 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
 | F4 Hotspots | M2-20 a M2-25 | áreas invisíveis clicáveis e paredes invisíveis | 6/6 |
 | F5 Ferramentas | M2-26 a M2-28 | editor/`--exec`/`--check` enxergam tudo | 3/3 |
 | F6 Playground | M2-29 a M2-33 | **marco C:** sala `stage` jogável e testada | 5/5 |
-| F7 Documentação e fechamento | M2-34 a M2-38 | docs, fuzz, verificação completa | 0/5 |
+| F7 Documentação e fechamento | M2-34 a M2-38 | docs, fuzz, verificação completa | 2/5 |
 
 ---
 
@@ -697,16 +697,34 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
 
 ### F7 — Documentação e fechamento
 
-- [ ] **M2-34 · M · Arg. sim — `GAME_DESIGN.md` definitivo.**
+- [x] **M2-34 · M · Arg. sim — `GAME_DESIGN.md` definitivo.**
   A seção da M2-01 vira o guia final: chaves, validações, receita "pintar uma sala em três
   passos", dicas (tamanho mínimo da camada, hotspot sobre paralaxe só alinha com o fator 1), linha do
   `stage` na tabela de playgrounds, comandos novos na tabela do editor.
-- [ ] **M2-35 · S · Arg. sim — `ARCHITECTURE.md`, `AGENTS.md`, `README.md`.**
+  Feito em 25/12/2026, só documentação. Cada chave, limite e mensagem foi conferido no código e com
+  salas quebradas numa pasta temporária. **Divergências corrigidas:** o exemplo punha `ground` antes
+  de `sky`, e o céu opaco cobria o chão (visto num `--screenshot`; o `--check` não acusa; o esboço
+  da seção 4 tem a mesma ordem e ficou como histórico); `image.frames`/`fps`/`loop` são aceitas e
+  gravadas, mas a camada mostra sempre o primeiro quadro (quadros 1, 20 e 45 idênticos); o corte e o
+  `image.flip_x` já funcionam; o ponto de chegada de objeto sólido é o meio da borda de baixo da base,
+  não o centro; `collision` num hotspot `decoration` vale depois de `set_solid`; duas frases antigas
+  ainda davam a profundidade como `bounds.y + bounds.h`. **Limites do aviso de cobertura,
+  documentados:** fundo fatiado o dispara sem haver buraco, e transparência na camada mais ao fundo
+  não o dispara. A receita foi seguida passo a passo numa sala sem camadas; exemplo e receita
+  passam no `--check` sem `aviso:`. M2-14 e M2-15 continuam por fazer e não aparecem como prontas.
+- [x] **M2-35 · S · Arg. sim — `ARCHITECTURE.md`, `AGENTS.md`, `README.md`.**
   Módulos novos (`game/RoomLayer`, `graphics/LayerRenderer`, `content/ObjectFields` se feito),
   ordem de desenho, e as linhas do mapa do `AGENTS.md`: "Camadas e composição", "Aparência da
   sala", um item novo "Camada, hotspot ou `baseline`" apontando para `Room.hpp`, `RoomFiles.cpp`,
   `LayerRenderer.cpp`, `tests/EditorTests.cpp`. Checar que o contrato "diagnóstico só em `debug/`"
   segue valendo.
+  Feito em 25/12/2026. `ARCHITECTURE.md` ganhou a seção "Camadas, hotspots e `baseline`" (ordem do
+  quadro, hotspot como `SceneObject`, quem usa `depth()`, save sem mudança) e a linha de
+  `content/ObjectFields`; `AGENTS.md`, a linha "Camada, hotspot ou `baseline`", com "Aparência da
+  sala" encurtada; `README.md`, a cobertura do fundo entre os avisos e os testes do `ctest` que
+  faltavam na lista. **Contrato conferido:** rota, contornos, IDs e painel técnico só são desenhados
+  em `src/debug/`; em `graphics/`, `SDL_RenderDebugText` é só a fonte de reserva do
+  `TextRenderer`; a build `store` não tem símbolo nem texto dessas visões. `ctest` 27/27 na `debug`.
 - [ ] **M2-36 · S · Arg. sim — Sementes do fuzz.**
   `tests/fuzz/ParserFuzz.cpp` ganha sementes com `[layer]`, `[hotspot]`, `baseline`,
   `scroll_factor` com vírgula e valores absurdos. Rodar

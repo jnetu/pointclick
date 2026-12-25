@@ -49,9 +49,9 @@ valer para o jogo (por exemplo, o menu de escolhas de um diálogo). Os nomes dos
 e suas bases de colisão continuam visíveis. Fora do modo DEBUG, os comandos e
 as setas não editam a sala.
 
-A rota do personagem, a cruz no destino e o painel técnico de posições (canto superior
-esquerdo) são desenhos de diagnóstico: só aparecem com o modo DEBUG ativo, e cada um pode
-ser desligado com `show`. Com o editor fechado a tela mostra só o jogo e a dica
+A rota do personagem com a cruz no destino, o painel técnico de posições (canto superior
+esquerdo), o contorno dos hotspots e o das camadas são desenhos de diagnóstico: só aparecem com o
+modo DEBUG ativo, e `show` liga e desliga cada um (o das camadas começa desligado). Com o editor fechado a tela mostra só o jogo e a dica
 "DEBUG / F1 / Select" no canto. A versão do jogo sem ferramentas não desenha nada disso.
 
 As mudanças válidas são aplicadas imediatamente. Elas param a rota antiga e
@@ -81,7 +81,7 @@ mensagem e preservam o estado anterior.
 | `reload` | Relê os PNGs do disco (arte trocada com o jogo aberto); não altera a sala nem o progresso |
 | `show hotspots 0` | Oculta o contorno e o ID dos hotspots (a base de colisão dos sólidos continua) |
 | `show layers 1` | Contorna cada camada onde ela está sendo desenhada (paralaxe incluída), `back` em lilás e `front` em laranja, com id, plano e fator; desligada por padrão |
-| `layers` | Lista as camadas na ordem do arquivo: id, plano, fator, tamanho desenhado (`(sala)` quando omitido) e posição |
+| `layers` | Lista as camadas na ordem do arquivo, que é a de desenho: id, plano, fator, tamanho desenhado (`(sala)` quando omitido) e posição |
 | `show hint 0` | Oculta a dica "DEBUG / F1 / Select" exibida com o editor fechado (para capturas de tela limpas) |
 | `undo` | Desfaz a última edição/carregamento; uma chamada seguinte alterna os dois estados. Uma sala nova (`goto`, `change_room`, `newgame`) zera o histórico: não há o que desfazer nela |
 | `reset` | Restaura a sala como o jogo a carregou: a que estava ativa quando DEBUG foi aberto ou a última que entrou depois (`goto`, `change_room`, `newgame`). O progresso não é tocado |
@@ -141,6 +141,7 @@ sem tocar no save: `pointclick --rooms assets/rooms --room <sala> [spawn] --new-
 | `lever` | (início) | sequência longa em cutscene: `face`, `say`, `wait`, `set_solid`, `walk_to`; clicar só pula a fala |
 | `talk` | (início) | diálogo com `once`, `goto`, condições e um `change_room items from_talk` dentro da conversa |
 | `items` | `from_talk` | pegar item, `[use_item brass_key red_box]`, as quatro curingas na ordem de especificidade e os contadores (`add_flag`, `flag_at_least`, o limite de ±1.000.000.000) |
+| `stage` | `west`, `east` | sala pintada de 2560 de largura: camadas `back` com paralaxe (`sky`, `hills`, `ground`) e `front` (`foliage`), o pilar com `baseline` que o player contorna por trás, e dois hotspots: a janela clicável e a cerca, uma parede invisível |
 
 Um exemplo do que a sala `door` mostra no `.room` (o mesmo clip, normal e espelhado):
 
@@ -203,46 +204,38 @@ O formato aceita comentários iniciados por `#`. Arquivos salvos em editores do 
 formatos (`.room`, `.rules`, `.dlg`, `.actor`). Chaves não reconhecidas,
 valores inválidos e IDs repetidos são rejeitados, sempre com a linha: `Linha 12: Objeto fora
 da sala: caixa` aponta a chave que causou o erro (`bounds`, `collision`, `animation.initial`,
-`feet`) ou, se ela não está no arquivo, o cabeçalho do `[object]`/`[spawn]`; um ID inválido ou
-repetido é acusado na linha do próprio cabeçalho. Só os erros da sala como um todo (por exemplo
+`feet`, `size`...) ou, se ela não está no arquivo, o cabeçalho do bloco (`[object]`,
+`[hotspot]`, `[layer]` ou `[spawn]`); um ID inválido ou repetido é acusado na linha do próprio
+cabeçalho. Só os erros da sala como um todo (por exemplo
 `far_y deve ser menor que near_y`) vêm sem linha. Os valores numéricos omitidos
 usam os padrões de `Room.hpp`; a arte do jogador vem de `assets/actors/player.actor`
 (veja abaixo). Nenhum dado de arte vem do C++. Os objetos devem ser declarados no arquivo.
 
 ## Camadas, hotspots e profundidade
 
-> **Em implementação (M2, `docs/ROADMAP_M2.md`).** Esta seção é a especificação que as tarefas
-> M2-04 a M2-28 cumprem. **Já existe:** o bloco `[layer]` é lido, validado (erros com `Linha N:`) e
-> gravado (M2-04 a M2-07), e as camadas `back` já são desenhadas no lugar do fundo procedural
-> (M2-08), com a arte conferida pelo `--check` (M2-10). A paralaxe está provada em frame (M2-11),
-> as camadas `front` desenham por cima de objetos e player (M2-12) e camada fora da tela não é
-> desenhada (M2-13). A chave `baseline` do `[object]` já é lida, validada e gravada (M2-17)
-> e manda no picking e no ponto de chegada (M2-18), e o desenho ordena por ela (M2-19). O bloco
-> `[hotspot]` já é lido, validado e gravado (M2-20) e não desenha nada (M2-21); no jogo ele
-> funciona como um objeto, com as ações de animação recusadas (M2-22), e o editor o mostra com
-> `show hotspots` (M2-23); o `--check` avisa do hotspot sem regra (M2-24)
-> e os erros de hotspot dizem "Hotspot" com a linha a corrigir (M2-25). Quando cada parte ficar pronta, o texto "ainda não" some e o guia vira a referência final (M2-34).
-
-Hoje a sala é cor chapada com guias (`RoomBackdropRenderer`) e objeto sem sprite vira um
-retângulo colorido. O M2 troca isso por arte pintada, sem mudar nenhuma sala antiga.
+Três peças do `.room` transformam PNGs pintados numa sala jogável: **camadas** (`[layer]`, a
+imagem), **`baseline`** (a linha onde um objeto pisa, para o player passar atrás dele) e
+**hotspots** (`[hotspot]`, áreas invisíveis clicáveis sobre a pintura). Todas são opcionais: sala
+sem camada `back` mostra o fundo procedural (parede, chão e guias coloridos) e objeto sem sprite é
+um retângulo colorido. Este é um resumo da sala `stage`, que usa as três:
 
 ```ini
 [room]
 id = stage
 room.width = 2560
 
-# Fundo: só o arquivo. Cobre a sala inteira e anda junto com o mundo.
-[layer ground]
-plane = back
-image.file = cenario/stage_ground.png
-
+# As camadas desenham na ordem do arquivo: do fundo para a frente.
 # Paralaxe: mais estreita que a sala, anda a 20 % da câmera.
 [layer sky]
 plane = back
 image.file = cenario/stage_sky.png
-position = 0, 0
 size = 1600, 720
 scroll_factor = 0.2, 0
+
+# O chão: só o arquivo. Cobre a sala inteira e anda junto com o mundo.
+[layer ground]
+plane = back
+image.file = cenario/stage_ground.png
 
 # Primeiro plano: desenha por cima de tudo, inclusive do player.
 [layer foliage]
@@ -251,12 +244,15 @@ image.file = cenario/stage_foliage.png
 scroll_factor = 1.3, 1
 
 # Objeto alto: o player passa atrás enquanto os pés estiverem acima de y = 240 + 296.
+# Sólido só na base, para ele contornar o pé do pilar em vez de atravessá-lo.
 [object pillar]
 bounds = 900,240,96,300
 baseline = 296
+type = solid
+collision = 0,276,96,20
 sprite.file = cenario/stage_pillar.png
 
-# Áreas invisíveis sobre a arte pintada.
+# Áreas invisíveis sobre a arte pintada no `ground`.
 [hotspot window]
 bounds = 400,60,160,120
 
@@ -276,76 +272,89 @@ profundidade e não muda o save. Quem interage com a arte são os objetos e os h
 | `plane` | `back` | `back` desenha atrás de objetos e player; `front` desenha por cima deles |
 | `image.file` | (nenhum) | PNG relativo a `assets/sprites` (como `sprite.file`); sem ele a camada desenha o quadriculado roxo e gera aviso |
 | `image.pixelated` | `1` | `1` = vizinho mais próximo (pixel art); `0` = filtragem suave (pintura) |
-| `image.frame_width`, `image.frame_height`, `image.frames`, `image.columns`, `image.first_frame`, `image.margin_*`, `image.spacing_*` | imagem inteira | corte de spritesheet, igual aos clips; só útil à camada animada (M2-14, opcional) |
+| `image.flip_x` | `0` | `1` espelha a imagem na horizontal |
+| `image.frame_width`, `image.frame_height`, `image.first_frame`, `image.columns`, `image.margin_*`, `image.spacing_*` | imagem inteira | recorta um quadro de uma folha, como nos clips (por exemplo, várias camadas num PNG só) |
+| `image.frames`, `image.fps`, `image.loop` | `1`, `8`, `1` | lidas e gravadas, mas **não animam**: a camada mostra sempre o primeiro quadro do corte. Deixe-as de fora |
 | `position` | `0, 0` | canto superior esquerdo na sala, em coordenadas da sala |
-| `size` | tamanho da sala | tamanho desenhado, em unidades da sala (1 pixel do PNG = 1 unidade quando igual ao PNG); os dois lados maiores que `0`, até `32768`; `0, 0` é o mesmo que omitir (tamanho da sala) |
+| `size` | tamanho da sala | tamanho desenhado, em unidades da sala; o PNG é esticado até ele. Os dois lados maiores que `0`, até `32768`; `0, 0` é o mesmo que omitir (tamanho da sala) |
 | `scroll_factor` | `1, 1` | quanto a camada acompanha a câmera em cada eixo, de `0` a `4` |
 
+- **Ordem de desenho:** camadas `back` na ordem do arquivo → objetos e player por profundidade →
+  camadas `front` na ordem do arquivo → fala e menus. Dentro de um plano, **quem vem depois no
+  arquivo desenha por cima**: comece pelo céu e termine no chão. Um céu opaco declarado depois do
+  chão o esconde, e o `--check` não acusa.
 - **Posição na tela** = `position - câmera × scroll_factor`. Fator `1` anda com o mundo, `0` fica
   parado na tela (céu fixo), menor que `1` é fundo distante e maior que `1` é primeiro plano que
   passa mais rápido que o chão.
-- **Cobertura.** Para não aparecer borda vazia ao rolar até o fim, com a camada em `0, 0`:
+- **Tamanho mínimo.** Para não aparecer borda vazia ao rolar até o fim, com a camada em `0, 0`:
   `size.x ≥ 1280 + (largura_da_sala − 1280) × fx` e `size.y ≥ 720 + (altura_da_sala − 720) × fy`
-  (1280 × 720 é a viewport). Uma camada de fator `1` precisa ter o tamanho da sala. Quando a sala
-  tem camada `back` e **nenhuma** delas cobre a tela em todas as posições da câmera, sai **um
-  aviso** por sala (`--check` e log), nunca erro, com o ID da primeira `back` e o tamanho mínimo
-  em `0, 0`, por exemplo `Camada sky nao cobre a tela em todas as posicoes da camera (minimo
-  1536x720 em 0,0)`. Camadas `front` parciais são o normal e não avisam, nem uma faixa `back`
-  parcial quando outra `back` já cobre a tela.
-- **Arte da camada:** o PNG e o corte da camada são conferidos como qualquer clip, com o nome
-  `<camada>.image` (`Clip sky.image sem arquivo PNG`, `Corte de sky.image nao cabe na imagem ...`).
-- **Ordem de desenho:** camadas `back` na ordem do arquivo → objetos e player por profundidade →
-  camadas `front` na ordem do arquivo → fala e menus.
+  (1280 × 720 é a viewport). Uma camada de fator `1` precisa ter o tamanho da sala; o céu do
+  exemplo precisa de 1536 de largura e tem 1600. Onde nenhuma camada pinta aparece a cor de limpeza
+  da tela, quase preta.
+- **Aviso de cobertura.** Quando a sala tem camada `back` e **nenhuma** delas cobre a tela em todas
+  as posições da câmera, sai **um aviso** por sala (`--check` e log), nunca erro, com o ID da
+  primeira `back` e o tamanho mínimo em `0, 0`, por exemplo `Camada sky nao cobre a tela em todas
+  as posicoes da camera (minimo 1536x720 em 0,0)`. Camadas `front` parciais são o normal e não
+  avisam, nem uma faixa `back` parcial quando outra `back` já cobre a tela. A conta é do retângulo,
+  não da pintura: transparência na camada mais ao fundo deixa ver a cor de limpeza sem aviso.
 - **Fundo procedural.** A parede, o chão e as guias coloridas só desenham quando a sala **não**
-  tem camada `back`. Pintar a sala não exige chave para desligar o placeholder, e as salas antigas
-  ficam idênticas.
-- **Arte ausente nunca recusa a sala:** PNG que falta desenha o quadriculado roxo e vira aviso,
-  como em qualquer sprite.
-- **Recusado ao carregar** (sempre com a linha da chave ou do cabeçalho): ID de camada inválido ou
-  repetido (camadas têm IDs próprios, independentes dos objetos), `plane` diferente de
-  `back`/`front`, `image.file` fora de um caminho relativo `.png`, corte inválido, `size` com
-  lado negativo, só um lado em `0` ou acima de `32768`, `position` não finita, `scroll_factor` fora de `0..4`,
-  e `image.display_*`/`image.offset_*` (o tamanho e o deslocamento da camada são `size` e
-  `position`).
+  tem camada `back`. Pintar a sala não exige chave para desligá-los; com uma camada `back`, as
+  cores `wall.*` e `floor.*`, `floor.lines`, `room.vanishing_x` e `room.ray_spacing` deixam de
+  aparecer.
+- **Arte ausente nunca recusa a sala:** PNG que falta ou corte que não cabe desenha o quadriculado
+  roxo e vira aviso, como em qualquer sprite. O nome da camada nos avisos é `<camada>.image`
+  (`Clip sky.image sem arquivo PNG`, `Corte de sky.image nao cabe na imagem ...`).
+
+O que é recusado ao carregar, sempre com `Linha N:` (a da chave, ou a do cabeçalho do bloco):
+
+| Erro | Quando |
+| --- | --- |
+| `ID de camada invalido ou repetido` | camadas têm IDs próprios, independentes dos objetos |
+| `Chave ou valor invalido: <chave>` | `plane` diferente de `back`/`front`, número ilegível ou infinito, chave que não existe |
+| `Tamanho invalido da camada (lados maiores que 0, ate 32768): <id>` | `size` com lado negativo, com só um lado em `0` ou acima do limite |
+| `scroll_factor da camada fora de 0 a 4: <id>` | um dos dois fatores fora da faixa |
+| `Imagem da camada <id>: <motivo>` | `image.file` que não é um caminho relativo `.png`, ou corte inválido (`frames` maior que `1` sem `frame_width`/`frame_height`, por exemplo) |
+| `Camada usa size e position, nao <chave>: <id>` | `image.display_width`, `image.display_height`, `image.offset_x` ou `image.offset_y` diferente de `0` |
 
 ### Profundidade (`baseline`)
 
 A profundidade de um objeto é a linha onde ele "pisa": o player é desenhado atrás do objeto
 enquanto seus pés estiverem acima dela, e na frente quando estiverem abaixo. Sem `baseline` é a
-base do retângulo (`bounds.y + bounds.h`), como sempre foi.
+base do retângulo (`bounds.y + bounds.h`).
 
 - `baseline = N` é **relativa ao topo de `bounds`**: profundidade = `bounds.y + N`. Mover o
-  objeto leva a linha junto. Aceita `0 ≤ N ≤ bounds.h`.
-- Só é gravada no arquivo quando definida; salas antigas regravam idênticas.
+  objeto leva a linha junto. Aceita `0 ≤ N ≤ bounds.h`; fora disso a sala é recusada com
+  `Baseline fora de 0 a altura do objeto: <id>`.
+- Só é gravada no arquivo quando definida.
 - A mesma profundidade manda no desenho, no picking (entre objetos sobrepostos o da frente vence)
-  e no **ponto de chegada** de um objeto não sólido (`interactionApproachPoint`), então o player
-  caminha até onde o objeto pisa. Objeto sólido continua usando o centro da base de colisão.
-- Exemplo: um pilar `bounds = 900,240,96,300` com `baseline = 296` tem profundidade 536; o
-  player em `feet.y = 520` aparece atrás dele e em `feet.y = 560` aparece na frente.
+  e no **ponto de chegada** de um objeto não sólido, então o player caminha até onde o objeto
+  pisa. Num objeto sólido o ponto de chegada é o meio da borda de baixo da base de colisão.
+- Exemplo: o pilar `bounds = 900,240,96,300` com `baseline = 296` tem profundidade 536; o
+  player com os pés em y = 450 aparece atrás dele e em y = 580 aparece na frente.
 
 ### Hotspots (`[hotspot <id>]`)
 
 Um hotspot é uma **área retangular invisível e clicável** sobre a arte pintada: a janela pintada
-no fundo, a porta que é só desenho. Por dentro é um objeto da sala com `hotspot = true`, sem sprite
-e sem desenho. Por isso ele divide o espaço de IDs com os objetos (um `[hotspot window]` e um
-`[object window]` na mesma sala colidem) e tudo que já funciona por `sala.objeto` vale para ele:
-regras em `.rules` (`[interact window]`, `[use_item chave window]`), `show_object`/`hide_object`,
-`set_solid`, `walk_to`, o `hideobj` do editor e o progresso no save.
+no fundo, a porta que é só desenho. Por dentro é um objeto da sala sem sprite e sem desenho. Por
+isso ele divide o espaço de IDs com os objetos (um `[hotspot window]` e um `[object window]` na
+mesma sala dão `ID de objeto invalido ou repetido`) e tudo que já funciona por `sala.objeto` vale
+para ele: regras em `.rules` (`[interact window]`, `[use_item chave window]`),
+`show_object`/`hide_object`, `set_solid`, `walk_to`, o `hideobj` do editor e o progresso no save.
+Só as ações de animação (`play_animation`, `set_animation`, `wait_animation`) o recusam.
 
 | Chave | Padrão | Efeito |
 | --- | --- | --- |
 | `bounds` | (obrigatório) | área clicável, `x, y, largura, altura` |
 | `type` | `decoration` | `solid` bloqueia o chão (parede invisível); `decoration` não bloqueia |
-| `collision` | (nenhuma) | base de colisão relativa a `bounds`, só com `type = solid` |
+| `collision` | (nenhuma) | base de colisão relativa a `bounds`; obrigatória com `type = solid`. Num `decoration` só conta depois de um `set_solid <id> 1` (sem ela, a área inteira bloqueia) |
 | `baseline` | `bounds.h` | profundidade e ponto de chegada, como num objeto |
 
 Um hotspot **recusa** `color`, `sprite.*` e `animation.*`, inclusive `animation.initial` (ele
 não desenha nada): `Linha N: Hotspot nao aceita arte: <chave>`. Os outros erros também nomeiam
 o hotspot: `Hotspot sem bounds` (no cabeçalho), `Hotspot fora da sala`, `Hotspot solido sem
 collision` (na linha do `type = solid`), `Base de colisao invalida do hotspot` e `Baseline fora
-de 0 a altura do hotspot`. O `save` do editor grava o bloco
-como `[hotspot <id>]` com `bounds`, `type`, `collision` e `baseline`. O resto é igual
-a um objeto: sem regra ele não responde ao clique, como qualquer objeto sem regra.
+de 0 a altura do hotspot`. O resto é igual a um objeto: sem regra que sirva, ele não responde ao
+clique.
 
 O `--check` avisa (`aviso:`, sem mudar o código de saída) quando nenhuma regra do `.rules` cita
 o hotspot pelo ID: `Hotspot window sem regra propria em stage.rules`. Curingas não contam
@@ -353,23 +362,45 @@ o hotspot pelo ID: `Hotspot window sem regra propria em stage.rules`. Curingas n
 um hotspot `type = solid` sem regra não é avisado, porque é uma parede invisível. Para ver os
 hotspots durante o teste abra o editor: cada um aparece com contorno e ID em ciano (apagado e com
 `(oculto)` quando escondido), e `show hotspots 0` desliga essa visão. A base de colisão de um
-hotspot sólido aparece como a de qualquer objeto. Com o editor fechado, ou numa build sem
-ferramentas, não há nenhum desenho deles.
+hotspot sólido aparece em amarelo, como a de qualquer objeto; quando ela ocupa a área toda, cobre
+o contorno e só o ID fica em ciano. Com o editor fechado, ou numa build sem ferramentas, não há
+nenhum desenho deles.
 
 ### Receita: pintar uma sala em três passos
 
-1. **Fundo.** Um PNG do tamanho da sala (`[layer ground]`, `plane = back`). Ao salvar, o
-   placeholder colorido some sozinho.
+1. **Fundo.** Pinte um PNG opaco na proporção da sala, ponha em `assets/sprites` e declare a
+   camada: um `[layer ground]` com `image.file` basta. Salve o `.room` e use `load <sala>.room` no editor: o
+   fundo procedural some sozinho.
 2. **Profundidade.** Recorte cada elemento que o player precisa atravessar por trás (pilar,
-   árvore, mesa) como PNG com fundo transparente e um `[object]` com `baseline` na linha do chão
-   dele. Primeiro plano que cobre o player (galhos, grades) vai numa camada `plane = front`.
+   árvore, mesa) como PNG com fundo transparente e um `[object]` com `sprite.file` e `baseline` na
+   linha do chão dele. Se o player não pode pisar no pé do objeto, use `type = solid` com uma
+   `collision` só na base. Primeiro plano que cobre o player (galhos, grades) vai numa camada
+   `plane = front`.
 3. **Interação.** Janela, porta e quadros que só existem no fundo viram `[hotspot]`, com as regras
-   no `.rules`; paredes que a arte sugere mas o chão não bloqueia viram hotspot `type = solid`.
+   no `.rules`; paredes que a arte sugere mas o chão não bloqueia viram hotspot `type = solid` com
+   `collision`.
 
-Texturas grandes têm custo: uma camada de 4673 × 1620 ocupa cerca de 30 MB de VRAM, e o limite
-de lado de uma textura varia por aparelho (4096 é o valor seguro em celulares antigos). Salas
-com mais de 4096 de lado ficam melhor fatiadas em camadas lado a lado, com 2 pixels de sobreposição
-para não aparecer costura ao rolar.
+No fim, `pointclick --rooms assets/rooms --check` aponta PNG ausente, fundo curto e hotspot sem
+regra.
+
+### Dicas
+
+- **Hotspot só alinha com camada de fator `1`.** O clique é em coordenadas da sala, e uma camada
+  com outro fator desliza em relação a elas quando a câmera anda. O que for clicável (janela,
+  porta, placa) tem de ser pintado na camada que anda com o mundo: fator `1` em cada eixo em que
+  a sala rola.
+- **O `save` do editor reescreve o arquivo.** A ordem das camadas é mantida, mas os comentários se
+  perdem, e as chaves de camada que têm o valor padrão (`plane = back`, `position = 0, 0`) somem.
+- **O PNG não precisa ter o tamanho da sala.** Os da `stage` são quatro vezes menores que o `size`
+  (640 × 180 para uma sala de 2560 × 720). Mantenha a proporção, para a arte não deformar.
+- **Ajuste vendo.** `layers` lista as camadas, `show layers 1` contorna cada uma onde está sendo
+  desenhada, `set layer.sky.scroll_x 0.3` (ou as setas) muda a paralaxe na hora e `reload` relê um
+  PNG que você acabou de exportar.
+- **Texturas grandes têm custo.** Uma imagem de 4673 × 1620 ocupa cerca de 30 MB de VRAM, e o
+  limite de lado de uma textura varia por aparelho (4096 é o valor seguro em celulares antigos).
+  Acima disso, use um PNG menor ampliado pelo `size` ou fatie o fundo em camadas lado a lado, com 2
+  pixels de sobreposição. O aviso de cobertura olha uma camada por vez: um fundo fatiado o dispara
+  mesmo sem buraco, a não ser que outra `back` (um céu, por exemplo) cubra a tela sozinha.
 
 ## Sprites e animações
 
@@ -540,8 +571,9 @@ As duas cores do jogador continuam aceitas nos arquivos antigos, mas não
 afetam o jogador desenhado com PNG.
 
 Tamanho e velocidade são interpolados linearmente pela altura dos pés.
-A profundidade de desenho usa o Y dos pés do jogador e a borda inferior dos
-objetos: valores maiores aparecem na frente. Colisão e desenho são independentes.
+A profundidade de desenho usa o Y dos pés do jogador e a linha onde o objeto pisa (a
+[`baseline`](#profundidade-baseline), ou a borda inferior de `bounds` sem ela): valores maiores
+aparecem na frente. Colisão e desenho são independentes.
 
 A navegação usa células de 32 pixels. A área proibida inclui a base, as margens
 e as células que elas tocam; por isso o afastamento pode ser maior que o
@@ -558,7 +590,7 @@ exemplo, `first.rules` ao lado de `first.room`, ou `gallery.rules` ao lado de
 
 Quando o jogador clica em um objeto visível que possui regras:
 1. Se dois objetos interativos se sobrepõem, o jogo escolhe automaticamente o que
-   está **na frente** pela profundidade visual (`bounds.y + bounds.h`).
+   está **na frente** pela mesma profundidade do desenho (`baseline`, ou a base de `bounds` sem ela).
 2. O personagem caminha até o ponto alcançável mais próximo da base do objeto
    (*Walk-to-Interact*). Clicar no chão vazio durante o trajeto cancela a ação.
 3. Ao chegar (ou imediatamente, se já estiver parado junto ao objeto), as regras

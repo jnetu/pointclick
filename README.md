@@ -2,8 +2,8 @@
 
 Engine de jogos point & click 2D em C++20 e SDL3, com um playground de salas de teste:
 movimento por clique com rotas A*, perspectiva por profundidade, objetos com bases sólidas,
-sprites PNG animados, regras de interação e diálogos declarativos (`.rules`, `.dlg`), texto
-UTF-8 com SDL3_ttf, autosave e viewport lógica de 1280 × 720. O alvo é PC, celular e tablet;
+cenários em camadas PNG com paralaxe, áreas clicáveis invisíveis, sprites PNG animados, regras de
+interação e diálogos declarativos (`.rules`, `.dlg`), texto UTF-8 com SDL3_ttf, autosave e viewport lógica de 1280 × 720. O alvo é PC, celular e tablet;
 hoje só o desktop foi testado (o estado e as pendências estão em
 [docs/ROADMAP.md](docs/ROADMAP.md)).
 
@@ -111,8 +111,8 @@ escolhas: -
 ```
 
 Arte que o jogo consegue substituir não é erro: PNG ausente ou ilegível, corte de spritesheet
-que não cabe na imagem, clip sem arquivo e fonte ausente saem como
-`aviso: <sala>: <arquivo>: <motivo>` na saída de erro, entram na contagem do resumo
+que não cabe na imagem, clip sem arquivo, fundo em camadas que não cobre a tela e fonte ausente
+saem como `aviso: <sala>: <arquivo>: <motivo>` na saída de erro, entram na contagem do resumo
 (`N sala(s) verificada(s), N erro(s), N aviso(s)`) e **não** mudam o código de saída. O jogo
 roda do mesmo jeito (quadriculado roxo no lugar do sprite, fonte de debug no lugar da TTF) e
 registra os mesmos avisos no log ao carregar cada sala, uma vez por execução. No `--check`, o
@@ -134,8 +134,9 @@ O `ctest` roda um teste por executável (`pointclick_tests`, `pointclick_walkthr
 `pointclick_sprite_tests`, `pointclick_text_tests`, `pointclick_cli_tests`,
 `pointclick_editor_tests`), mais o `--check` dos assets (que não pode ter nenhum `aviso:`), o
 `--exec` nos assets (a chave destrava a caixa vermelha; `--room gallery from_first`; um comando que
-falha sai com código ≠ 0), a conferência da arte sintética dos playgrounds (precisa de Python 3) e
-a checagem de camadas. Os `pointclick_walkthrough_tests` **jogam as salas de `assets/rooms`** sem
+falha sai com código ≠ 0), um `--screenshot`, a conferência da arte sintética dos playgrounds
+(precisa de Python 3), a cópia dos assets para a pasta da build e a checagem de dependências entre
+as pastas de `src/`. Os `pointclick_walkthrough_tests` **jogam as salas de `assets/rooms`** sem
 janela e sem relógio real, uma sala por caso (ver "Playgrounds" no
 [guia de game design](docs/GAME_DESIGN.md)). Os executáveis usam o [doctest](https://github.com/doctest/doctest)
 (baixado pelo CPM na versão fixada em `cmake/Dependencies.cmake`): cada função de teste é um

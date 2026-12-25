@@ -319,6 +319,40 @@ TEST_CASE("testExecUsesBrassKeyOnShippedRedBox") {
     REQUIRE(run.lines == expected);
 }
 
+// M3-02: `look` headless, in a copy of the shipped rooms whose first.rules gained [look] rules.
+TEST_CASE("testExecLooksWithoutWalking") {
+    const TempDirectory testDirectory("pointclick-exec-look");
+    const std::filesystem::path& root = testDirectory.path();
+    std::filesystem::copy(shippedRooms().parent_path() / "actors", root / "actors",
+                          std::filesystem::copy_options::recursive);
+    std::filesystem::copy(shippedRooms(), root / "rooms", std::filesystem::copy_options::recursive);
+    std::ofstream(root / "rooms" / "first.rules", std::ios::binary | std::ios::app)
+            << "\n[look *]\nsay \"Nada demais.\"\n\n[look red_box]\nset_flag looked\n"
+               "say \"Vermelha.\"\n";
+    const ExecRun run = exec(root / "rooms", {line("look red_box"), line("look blue_box"),
+                                              line("state"), line("look nope")});
+    REQUIRE(run.exitCode == 1); // the last one, on purpose
+    const std::vector<std::string> expected{
+        "sala: first",
+        "> look red_box",
+        "Olhando red_box",
+        "fala: Vermelha.",
+        "> look blue_box",
+        "Olhando blue_box",
+        "fala: Nada demais.",
+        "> state",
+        "sala: first",
+        "flags: looked=1",
+        "itens: -",
+        "objetos: -",
+        "escolhas: -",
+        "> look nope",
+        "erro: Objeto desconhecido: nope",
+        "4 comando(s), 1 falha(s)",
+    };
+    REQUIRE(run.lines == expected);
+}
+
 // M2-28: `layers` runs headless (--exec never opens a PNG, so the fixture has none) and prints
 // one line per layer, in file order, before the next command; after `goto` it lists the room in
 // play. The `stage` room case joins in M2-30.

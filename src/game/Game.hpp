@@ -48,6 +48,9 @@ public:
                              bool restart, std::string& error);
     bool useItemOnObject(std::string_view itemId, std::string_view objectId);
     bool useItemAt(std::string_view itemId, SDL_FPoint worldPoint);
+    // Runs the object's [look] rule from where the player stands; one who was walking stops there.
+    // False, and nothing changes, when no rule answers.
+    bool lookAtObject(std::string_view objectId);
     // Opens a node outside any rule (the same as a rule whose only effect is start_dialogue).
     bool startDialogue(std::string_view nodeId);
     // Picks one of dialogueOptions() while awaitingDialogueChoice(); the reply runs as a sequence.
@@ -65,6 +68,9 @@ public:
     void startNewGame(std::string roomId, std::string spawnId = {});
     void onPointerMove(SDL_FPoint position, bool insideViewport = true);
     void onClick(SDL_FPoint position);
+    // The secondary action (right button): looks at the object a click there would pick. Never
+    // walks, and does nothing during a cutscene, on the floor or without a [look] rule.
+    void onSecondary(SDL_FPoint position);
     void tick(float deltaSeconds);
 
     // State, read-only for graphics, UI and tools.

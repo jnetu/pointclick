@@ -2465,33 +2465,24 @@ TEST_CASE("testInteractionRulesFilesAndValidation") {
         const char* expectedError;
     } invalidCases[]{
         {"say \"fora de bloco\"",
-         "Linha 1: Regra deve comecar com [interact <objeto>] ou [use_item <item> <objeto>]"},
-        {"[interact blue_box",
-         "Linha 1: Cabecalho de gatilho malformado"},
-        {"[touch blue_box]\nsay \"oi\"",
-         "Linha 1: Gatilho desconhecido: touch"},
-        {"[interact]\nsay \"oi\"",
-         "Linha 1: Use [interact <objeto>]"},
-        {"[use_item key]\nsay \"oi\"",
-         "Linha 1: Use [use_item <item> <objeto>]"},
-        {"[interact blue_box]\nflag_set ok\n",
-         "Linha 1: Regra sem efeitos"},
+         "Linha 1: Regra deve comecar com [interact <objeto>], [use_item <item> <objeto>] ou "
+         "[look <objeto>]"},
+        {"[interact blue_box", "Linha 1: Cabecalho de gatilho malformado"},
+        {"[touch blue_box]\nsay \"oi\"", "Linha 1: Gatilho desconhecido: touch"},
+        {"[interact]\nsay \"oi\"", "Linha 1: Use [interact <objeto>]"},
+        {"[use_item key]\nsay \"oi\"", "Linha 1: Use [use_item <item> <objeto>]"},
+        {"[interact blue_box]\nflag_set ok\n", "Linha 1: Regra sem efeitos"},
         {"[interact blue_box]\nsay \"oi\"\nflag_set tarde_demais",
          "Linha 3: Condicao deve vir antes dos efeitos"},
-        {"[interact blue_box]\nsay sem_aspas",
-         "Linha 2: Use say \"texto\""},
-        {"[interact blue_box]\nsay \"\"",
-         "Linha 2: Texto vazio em say"},
-        {"[interact blue_box]\nsay \"ok\" lixo",
-         "Linha 2: Caracteres extras apos aspas em say"},
-        {"[interact blue_box]\nset_solid red_box 2",
-         "Linha 2: Use set_solid <objeto> <0|1>"},
+        {"[interact blue_box]\nsay sem_aspas", "Linha 2: Use say \"texto\""},
+        {"[interact blue_box]\nsay \"\"", "Linha 2: Texto vazio em say"},
+        {"[interact blue_box]\nsay \"ok\" lixo", "Linha 2: Caracteres extras apos aspas em say"},
+        {"[interact blue_box]\nset_solid red_box 2", "Linha 2: Use set_solid <objeto> <0|1>"},
         {"[interact blue_box]\ncomando_inexistente 123",
          "Linha 2: Comando de regra desconhecido: comando_inexistente"},
         {"[interact blue_box]\nset_flag flag$invalida",
          "Linha 2: Identificador invalido: flag$invalida"},
-        {"[interact fantasma]\nsay \"oi\"",
-         "Linha 1: Objeto desconhecido na sala: fantasma"},
+        {"[interact fantasma]\nsay \"oi\"", "Linha 1: Objeto desconhecido na sala: fantasma"},
         {"[interact blue_box]\nhide_object fantasma",
          "Linha 2: Objeto desconhecido na sala: fantasma"},
         {"[interact blue_box]\nplay_animation red_box danca",
@@ -2963,6 +2954,69 @@ TEST_CASE("testActionCatalogRoundtrip") {
     REQUIRE(actionUsage("play_animation", findEffect("play_animation")->args)
             == "Use play_animation <objeto> <animacao>");
 }
+// Every trigger of the catalog, present and future, with every combination of `*`: its header
+// survives save -> load, the wildcard level is the combination itself (first argument lightest),
+// and a missing or extra argument answers with the usage taken from the same entry.
+TEST_CASE("testTriggerCatalogRoundTrip") {
+    const TempDirectory testDirectory("pointclick-trigger-catalog");
+    const auto path = testDirectory.path() / "triggers.rules";
+    const Room room = RoomPresets::firstRoom();
+    std::set<std::string_view> keywords;
+    RoomInteractions authored;
+    for (const TriggerDescriptor& entry : triggerCatalog()) {
+        INFO(entry.keyword);
+        REQUIRE(!entry.description.empty());
+        REQUIRE(keywords.insert(entry.keyword).second);
+        REQUIRE(findTrigger(entry.keyword) == &entry);
+        REQUIRE(&triggerDescriptor(entry.kind) == &entry);
+        const auto types = entry.args.view();
+        for (int stars = 0; stars < 1 << types.size(); ++stars) {
+            InteractionRule rule;
+            rule.trigger.kind = entry.kind;
+            for (std::size_t i = 0; i < types.size(); ++i) {
+                rule.trigger.argument(types[i]) = (stars >> i & 1) != 0 ? "*"
+                                                                        : sampleArgument(types[i]);
+            }
+            rule.effects.push_back(InteractionEffect::make("say", {"oi"}));
+            REQUIRE(rule.trigger.wildcardLevel() == stars);
+            REQUIRE(rule.trigger.wildcardLevel() <= InteractionTrigger::maxWildcardLevel);
+            authored.rules.push_back(std::move(rule));
+        }
+
+        std::string header = "[" + std::string(entry.keyword);
+        for (const ArgType type : types) header += " " + sampleArgument(type);
+        const auto errorOf = [&](const std::string& text) {
+            return InteractionFiles::parse(text + "]\nsay \"oi\"\n", &room).error;
+        };
+        REQUIRE(errorOf(header).empty());
+        const std::string usage = "Linha 1: Use " + triggerUsage(entry);
+        REQUIRE(errorOf(header + " sobra") == usage);
+        if (!types.empty()) REQUIRE(errorOf(header.substr(0, header.rfind(' '))) == usage);
+    }
+
+    std::string error;
+    REQUIRE(InteractionFiles::save(path, authored, error, &room));
+    const auto loaded = InteractionFiles::load(path, &room);
+    REQUIRE((loaded.interactions && loaded.error.empty()));
+    REQUIRE(loaded.interactions->rules.size() == authored.rules.size());
+    for (std::size_t i = 0; i < authored.rules.size(); ++i) {
+        const InteractionTrigger& before = authored.rules[i].trigger;
+        const InteractionTrigger& after = loaded.interactions->rules[i].trigger;
+        REQUIRE(after.kind == before.kind);
+        REQUIRE(after.objectId == before.objectId);
+        REQUIRE(after.itemId == before.itemId);
+    }
+
+    // The texts a designer already knows, now built from the table.
+    REQUIRE(triggerUsage(triggerDescriptor(InteractionTriggerKind::useItem))
+            == "[use_item <item> <objeto>]");
+    REQUIRE(InteractionFiles::parse("say \"oi\"\n").error
+            == "Linha 1: Regra deve comecar com " + triggerUsages());
+    InteractionRule extra{.trigger = InteractionTrigger::interact("red_box")};
+    extra.trigger.itemId = "brass_key";
+    REQUIRE(extra.validationError(&room) == "Gatilho interact nao aceita item");
+}
+
 // The shipped layout: rooms inherit assets/actors/player.actor; RoomLibrary loads a room with
 // its .rules and .dlg in one validated bundle for both the game and the editor.
 TEST_CASE("testRoomLibraryAndActors") {
@@ -3286,12 +3340,12 @@ TEST_CASE("testCommandCatalogHelp") {
     }
     // The old commands and the F2 ones, under these names (`show` stays the debug views).
     for (const std::string_view name :
-         {"set",     "teleport", "move", "size",    "base",  "solid", "show",  "save",
-          "load",    "reload",   "undo", "reset",   "flag",  "give",  "take",  "showobj",
-          "hideobj", "use",      "goto", "newgame", "state", "help",  "layers"}) {
+         {"set",     "teleport", "move", "size",    "base",  "solid", "show",   "save",
+          "load",    "reload",   "undo", "reset",   "flag",  "give",  "take",   "showobj",
+          "hideobj", "use",      "goto", "newgame", "state", "help",  "layers", "look"}) {
         REQUIRE(names.contains(name));
     }
-    REQUIRE(names.size() == 23);
+    REQUIRE(names.size() == 24);
 
     const CommandResult unknownTopic = console.execute("help nope", game);
     REQUIRE((!unknownTopic.ok
@@ -3453,6 +3507,33 @@ TEST_CASE("testUseCommand") {
     REQUIRE(result.output
             == "Nada aconteceu: nenhuma regra [use_item brass_key blue_box] se aplica, ou o "
                "objeto esta fora de alcance");
+}
+
+// M3-02: look answers at once, from where the player stands, and says why when it does not.
+TEST_CASE("testLookCommand") {
+    Game game(RoomPresets::firstRoom());
+    RoomInteractions rules = RoomPresets::firstRoomInteractions();
+    rules.rules.push_back({.trigger = InteractionTrigger::look("red_box"),
+                           .conditions = {},
+                           .effects = {InteractionEffect::make("say", {"Um."}),
+                                       InteractionEffect::make("say", {"Dois."})}});
+    game.setInteractions(rules);
+    CommandConsole console;
+    const auto run = [&](const std::string_view line) { return console.execute(line, game); };
+    REQUIRE(run("look").output == "Use: look <objeto>");
+    REQUIRE(run("look red_box agora").output == "Use: look <objeto>");
+    REQUIRE(run("look nope").output == "Objeto desconhecido: nope");
+    REQUIRE(run("look blue_box").output
+            == "Nada aconteceu: nenhuma regra [look blue_box] se aplica");
+    REQUIRE(run("hideobj red_box").ok);
+    REQUIRE(run("look red_box").output == "Objeto oculto: red_box");
+    REQUIRE(run("showobj red_box").ok);
+
+    CommandResult result = run("look red_box");
+    REQUIRE((result.ok && result.output == "Olhando red_box"));
+    REQUIRE((game.scene().floatingText().text() == "Um." && !game.scene().player().moving()));
+    result = run("look red_box");
+    REQUIRE((!result.ok && result.output == "Sequencia em andamento; tente de novo depois"));
 }
 
 // goto leaves through RoomChangeRequested (the change_room door) and keeps the progress.

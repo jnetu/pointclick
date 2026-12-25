@@ -109,6 +109,7 @@ reconstrói a navegação na hora.
 | `hideobj red_box` / `showobj red_box` | Oculta/mostra um objeto da sala atual, como `hide_object`/`show_object` |
 | `hideobj gallery.plant` | O mesmo para um objeto de outra sala (`<sala>.<objeto>`, conferido no arquivo da sala) |
 | `use brass_key red_box` | Usa um item do inventário no objeto: o personagem anda até ele e roda a primeira regra `[use_item ...]` que servir, curingas incluídos. Recusado se o item não estiver no inventário, se o objeto estiver oculto ou durante uma sequência |
+| `look red_box` | Olha o objeto: roda na hora a primeira regra `[look ...]` que servir, sem o personagem andar. Recusado se nenhuma regra servir, se o objeto estiver oculto ou durante uma sequência |
 | `goto gallery` / `goto gallery porta_esquerda` | Troca de sala exatamente como `change_room` (pelo `[spawn]`, se dado), mantendo todo o progresso |
 | `newgame` | Recomeça do zero: apaga o progresso, encerra sequência ou diálogo e volta à sala inicial (`first`, ou a do `--room`). Com o autosave ligado, o save passa a ser o do jogo novo |
 | `state` | Lista sala, flags (por nome), itens (na ordem do inventário), objetos alterados (por sala e objeto: `visible`, `solid`, `animation`) e escolhas de diálogo já feitas |
@@ -633,8 +634,10 @@ gatilho entre colchetes, seguido por zero ou mais condições e um ou mais efeit
 | --- | --- | --- |
 | **Gatilho** | `[interact <objectId>]` | Clique direto no objeto da sala |
 | **Gatilho** | `[use_item <itemId> <objectId>]` | Uso de um item do inventário sobre o objeto |
+| **Gatilho** | `[look <objectId>]` | Olhar o objeto de longe: responde na hora, sem o personagem andar ([detalhes](#olhar-sem-andar-look)) |
 | **Gatilho curinga** | `[interact *]` | Clique em qualquer objeto da sala sem regra `interact` que se aplique (torna todo objeto visível clicável) |
 | **Gatilho curinga** | `[use_item * <objectId>]` / `[use_item <itemId> *]` / `[use_item * *]` | Uso de qualquer item no objeto / do item em qualquer objeto / de qualquer item em qualquer objeto, quando nenhuma regra mais específica se aplica |
+| **Gatilho curinga** | `[look *]` | Olhar qualquer objeto sem regra `look` que se aplique |
 | **Condição** | `flag_set <flag>` / `flag_not_set <flag>` | Testa se uma flag de progresso está ativa ou não |
 | **Condição** | `flag_at_least <flag> <n>` / `flag_equals <flag> <n>` | Compara o contador da flag com o inteiro `<n>` (flag ausente vale `0`; `set_flag` vale `1`) |
 | **Condição** | `has_item <itemId>` / `lacks_item <itemId>` | Testa se o jogador possui (ou não) o item no inventário |
@@ -662,6 +665,28 @@ opcional (sem `+`, sem fração), de `-1000000` a `1000000`. Argumentos entre co
 na tabela são opcionais e só podem faltar no fim. Um erro aponta a linha
 e a forma esperada (por exemplo, `Linha 4: Use set_solid <objeto> <0|1>`).
 
+### Olhar sem andar (`look`)
+
+```ini
+[look red_box]
+say "Uma caixa vermelha, bem trancada."
+
+[look *]
+say "Nada demais."
+```
+
+`look` aceita as mesmas condições e efeitos das outras regras. A diferença é que a resposta vem de
+onde o personagem está: ele não anda até o objeto, e se estava andando para ali mesmo, desistindo do
+que ia fazer. Sem regra `look` que sirva, nada acontece e a caminhada continua. Durante uma
+sequência, olhar não faz nada.
+
+Por enquanto ele só é acionado pelo comando `look <objeto>` do editor e do `--exec`: nenhum botão do
+jogo olha ainda.
+
+O alvo é o mesmo para os dois verbos: um objeto que só tem regra `look` também conta como clicável, e
+clicar nele leva o personagem até lá, sem resposta. Por isso `[look *]` pede um `[interact *]` na
+mesma sala.
+
 ### Regras curinga e resposta padrão
 
 `*` no lugar do objeto ou do item vale para qualquer um. Serve para a resposta padrão, sem
@@ -685,8 +710,8 @@ say "Nada de interessante."
 A escolha da regra é determinística e vai **da mais específica para a mais ampla**, nesta
 ordem fixa:
 
-1. exata: `[interact <obj>]` ou `[use_item <item> <obj>]`;
-2. `[interact *]` e `[use_item * <obj>]` (a resposta do próprio objeto);
+1. exata: `[interact <obj>]`, `[look <obj>]` ou `[use_item <item> <obj>]`;
+2. `[interact *]`, `[look *]` e `[use_item * <obj>]` (a resposta do próprio objeto);
 3. `[use_item <item> *]` (a resposta do item em qualquer objeto);
 4. `[use_item * *]`.
 
@@ -695,7 +720,7 @@ A posição no arquivo **não** muda o nível: uma curinga escrita antes da regr
 perdendo para ela. Se as condições de todas as regras de um nível falharem, a avaliação desce
 para o próximo; por isso `[use_item * porta]` também responde quando a regra exata da chave
 já não vale (por exemplo, com a porta aberta). Sem nenhuma curinga, um item sem regra continua
-sem resposta, como antes. Um gatilho com `*` no lugar do objeto (`[interact *]`,
+sem resposta, como antes. Um gatilho com `*` no lugar do objeto (`[interact *]`, `[look *]`,
 `[use_item <item> *]`, `[use_item * *]`) conta como regra de todos os objetos: com ele, todo
 objeto visível da sala passa a ser clicável.
 

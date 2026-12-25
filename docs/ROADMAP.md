@@ -114,8 +114,8 @@ mexer em tantos arquivos"; ✅ marca o que já foi resolvido):
 
 | Ponto | Hoje exige tocar | Proposta |
 | --- | --- | --- |
-| Gatilho novo (`look`, `talk`, `on_enter`) | enum `InteractionTriggerKind`, `InteractionTrigger::matches`/`wildcardLevel`, `if/else` em `InteractionFiles::parse` ([linhas 62-78](../src/content/InteractionFiles.cpp)) e em `save`, método novo em `Game` | `TriggerCatalog` no modelo do `ActionCatalog` (palavra-chave + assinatura tipada); é a M3-01 |
-| Campo novo de objeto (`name`, `approach`; foi o caso do `baseline` e do `visible`) | ✅ leitura e gravação resolvidas no M2: membro em `SceneObject` + uma entrada em `kFields` ([content/ObjectFields.cpp](../src/content/ObjectFields.cpp)), sem tocar em `RoomFiles`. Continuam manuais: a regra de valor em `Room::validationIssue`, o comando do editor (`move`/`size`/`base` são fixos em `objectCommand`; não há comando para `baseline`) e a tabela do `GAME_DESIGN.md` | `ObjectFields` (chave, leitura, escrita, omissão) ✅; se o M3 trouxer vários campos, um comando genérico do editor que leia a mesma tabela |
+| Gatilho novo (`look`, `talk`, `on_enter`) | ✅ resolvido na M3-01: um valor em `InteractionTriggerKind` + uma entrada em `kTriggers` ([game/TriggerCatalog.cpp](../src/game/TriggerCatalog.cpp)) + quem o dispara em `Game`. Um argumento que não seja objeto nem item (zona, M5) ainda pede campo novo em `InteractionTrigger` | `TriggerCatalog` no modelo do `ActionCatalog` ✅ |
+| Campo novo de objeto (`name`, `approach`; foi o caso do `baseline` e do `visible`) | ✅ leitura e gravação resolvidas no M2: membro em `SceneObject` + uma entrada em `kFields` ([content/ObjectFields.cpp](../src/content/ObjectFields.cpp)), sem tocar em `RoomFiles`. Continuam manuais: a regra de valor em `Room::validationIssue`, o comando do editor (`move`/`size`/`base` são fixos em `objectCommand`; não há comando para `baseline`) e a tabela do `GAME_DESIGN.md` | `ObjectFields` (chave, leitura, escrita, omissão) ✅; um comando genérico do editor que leia a mesma tabela (M16) |
 | Campo novo de clip (foi o caso do `flip_x`) | `SpriteClip`, cadeia de `if` em `SpriteFields::parse`, lista manual em `SpriteFields::write`, tabela do `GAME_DESIGN.md` | tabela de campos no modelo do `ObjectFields` |
 | Campo novo de camada (`repeat_x`) | `RoomLayer` (e o `operator==`), cadeia de `if` em `parseLayerField` e escrita manual em `writeLayer` ([RoomFiles.cpp](../src/content/RoomFiles.cpp)), `Room::validationIssue`, tabela do `GAME_DESIGN.md` | só vale uma tabela se as camadas ganharem mais chaves (hoje são quatro, mais as de `image.*`) |
 | Comando novo do editor | ✅ resolvido no F2: uma entrada + uma função em `kCommands` ([debug/CommandCatalog.cpp](../src/debug/CommandCatalog.cpp)); `DebugEditor::submit` só repassa a linha ao `CommandConsole` | `CommandCatalog` (nome, uso, descrição, função) ✅; `help` e a lista do painel saem dele, e o `--exec` usa o mesmo catálogo |
@@ -237,11 +237,11 @@ Todos conferidos no código nesta revisão; "teste" é o teste de regressão que
 
 ### 3.2 Estado dos testes
 
-124 `TEST_CASE` do doctest em seis executáveis (`pointclick_tests` 39 casos,
+128 `TEST_CASE` do doctest em seis executáveis (`pointclick_tests` 40 casos,
 `pointclick_walkthrough_tests` 9, `pointclick_sprite_tests` 20, `pointclick_text_tests` 7,
-`pointclick_cli_tests` 11, `pointclick_editor_tests` 38), contados com `--count` em 25/12/2026, mais
+`pointclick_cli_tests` 12, `pointclick_editor_tests` 40), contados com `--count` em 25/12/2026, mais
 21 testes de linha de comando/camadas/arte no `ctest` (os dez `pointclick_exec_*` só com
-ferramentas): 27 entradas. Na loja são 82 casos em cinco executáveis e 16 entradas. Os quatro
+ferramentas): 27 entradas. Na loja são 83 casos em cinco executáveis e 16 entradas. Os quatro
 executáveis sem laços de pixels somam cerca de 3.300 `REQUIRE` (227 nos percursos). Uma falha nomeia
 o caso, o arquivo e a linha e os outros casos continuam; cada caso roda sozinho (`--test-case=`) e
 em ordem aleatória (`--order-by=rand`). Na contagem de 11/11 (1.319 verificações, antes do F2), 234
@@ -366,13 +366,13 @@ pronto; as sobras dele não bloqueiam nada.
 - **M2 — Fundo e camadas: o que sobrou.** (O grosso está feito, seção 3.1.) Nenhum começou:
   - **`show_layer`/`hide_layer` por script:** a visibilidade da camada é progresso, então exige campo
     novo em `SessionState` e **save versão 4**. Hoje só objetos com sprite aparecem e somem.
-  - **Hotspot poligonal:** hoje só retângulo (`bounds`). Avaliar no M3, quando o *hover* mostrar onde
+  - **Hotspot poligonal:** hoje só retângulo (`bounds`). Decidir no fechamento do M3, quando o rótulo mostrar onde
     o retângulo incomoda.
   - **Camada animada** (M2-14): `image.frames`/`fps`/`loop` são aceitas, mas a camada mostra sempre o
     primeiro quadro; falta um relógio de sala em `Scene`, fora do save.
   - **`repeat_x`** (M2-15): imagem lado a lado para céus e chãos longos; chave nova no `.room`.
   - O aviso de PNG acima de 4096 px, previsto no M2 e nunca feito, foi para o M9.
-- **M3 — Verbos, hover e cursor.** *Próximo.* Depende de M1, D1 e M2, todos prontos. Plano em 11
+- **M3 — Verbos, hover e cursor.** *Em andamento (2 de 8).* Depende de M1, D1 e M2, todos prontos. Plano em 11
   tarefas e decisões em [`ROADMAP_M3.md`](ROADMAP_M3.md): `TriggerCatalog` e o verbo `look`, ação
   secundária (botão direito, toque longo), objeto apontado com rótulo e cursor, e `name`,
   `approach` e `facing` por objeto. `talk` e `pick_up` ficam de fora: sem um jeito próprio de
@@ -381,7 +381,8 @@ pronto; as sobras dele não bloqueiam nada.
   como `ViewportUiConsumer`, item selecionado no cursor, gatilho `[combine <a> <b>]`, eventos
   `ItemAdded`/`ItemRemoved`. A API do domínio (`useItemOnObject`, `useItemAt`) já existe.
   Depende do M3 (*hover* e cursor, onde o item selecionado aparece); o registro de UIs está pronto
-  (D13).
+  (D13). É a primeira UI aberta fora de cutscene, então também decide o que a ação secundária faz sobre
+  ela (no M3 só o painel do editor a barra).
 - **M5 — Gatilhos de sala.** **Primeiro, unificar a troca de sala:** pegar o último
   `RoomChangeRequested`, validar os IDs, `loadBundle` e `enterRoom` está escrito três vezes, em
   `Application::processGameEvents`, `CommandScript::processEvents` e
@@ -441,7 +442,8 @@ pronto; as sobras dele não bloqueiam nada.
 - **M16 — Editor.** Arrastar objetos com o mouse; criar/remover objetos, spawns e hotspots;
   overlays por flag (grade de navegação e pontos de aproximação; hotspots e camadas já têm, em
   `DebugViews`); recarga automática de `.rules`/`.dlg` ao salvar o arquivo; histórico de comandos; o
-  `save` do editor descarta os comentários do designer no `.room`.
+  `save` do editor descarta os comentários do designer no `.room`; comando genérico para os campos de
+  objeto (`name`, `approach`, `facing`, `baseline`, `visible`) lendo a tabela do `ObjectFields`.
 - **M17 — Qualidade (o que sobrou).** doctest, presets `asan`/`store` e o fuzz como target
   estão prontos (seção 3.1); a CI hospedada foi **removida** em 14/11/2026 e não é mais
   exigência. Falta: (1) conferir à mão, quando houver máquina, Windows/MSVC e Linux (riscos na
@@ -494,13 +496,13 @@ pronto; as sobras dele não bloqueiam nada.
 ## 7. Dependências entre os itens
 
 ```text
-M1 texto ✅ ────────────────┬─► M3 hover/verbos (PRÓXIMO) ─► M4 inventário ─► M12 menus
+M1 texto ✅ ────────────────┬─► M3 hover/verbos (EM ANDAMENTO) ─► M4 inventário ─► M12 menus
 D1 flags de debug ✅ ───────┤                           └─► M13 localização
 M2 camadas/hotspots ✅ ─────┘
 registro de UIs (D13) ✅ ─► M3 rótulo, M4 inventário, M12 menus
 objeto escondido (F9) ✅
 troca de sala unificada (1º passo do M5) ─► M5 on_exit, M9 transições
-M2 (sobras): show_layer ─► save versão 4 │ hotspot poligonal ─► avaliar no M3
+M2 (sobras): show_layer ─► save versão 4 │ hotspot poligonal ─► decidir no fechamento do M3
 D3 ✅ + F2 ✅ (comandos de sessão, --exec) ─► F3 playgrounds + teste de percurso ✅ ─► ctest local (sem CI hospedada)
 F8 (aviso de arte no --check) ✅ ───────────────────────────────────────┘
 C4 (estado persistente de objeto) ✅ ─► M15 save

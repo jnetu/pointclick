@@ -131,6 +131,7 @@ bool Game::playObjectAnimation(const std::string_view objectId,
 }
 
 bool Game::startObjectInteraction(const InteractionTrigger& trigger) {
+    if (!trigger.descriptor().walksToObject) return resolveInteraction(trigger);
     switch (scene_.approach(trigger)) {
     case Scene::Approach::arrived:
         return resolveInteraction(trigger);
@@ -151,6 +152,8 @@ bool Game::resolveInteraction(const InteractionTrigger& trigger) {
     if (!rule) {
         return false;
     }
+    // An answer from afar takes over from a walk in progress; the others start on arrival.
+    if (!trigger.descriptor().walksToObject) scene_.stopPlayer();
     Host host(*this);
     dialogue_.cancel(); // start() drops every stacked sequence, a dialogue's included
     script_.start(rule->effects, host);
@@ -263,6 +266,10 @@ bool Game::useItemAt(const std::string_view itemId, const SDL_FPoint worldPoint)
             InteractionTrigger::useItem(std::string(itemId), target->id));
 }
 
+bool Game::lookAtObject(const std::string_view objectId) {
+    return !inCutscene() && startObjectInteraction(InteractionTrigger::look(std::string(objectId)));
+}
+
 void Game::onPointerMove(const SDL_FPoint position, const bool insideViewport) {
     scene_.onPointerMove(position, insideViewport);
 }
@@ -282,6 +289,12 @@ void Game::onClick(const SDL_FPoint position) {
         return;
     }
     scene_.walkToFloor(position);
+}
+
+void Game::onSecondary(const SDL_FPoint position) {
+    scene_.onPointerMove(position, true);
+    if (!scene_.pointerInside()) return;
+    if (const SceneObject* object = scene_.pick(position)) (void)lookAtObject(object->id);
 }
 
 void Game::tick(const float deltaSeconds) {

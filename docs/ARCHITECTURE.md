@@ -35,6 +35,7 @@ a renderização e as ferramentas de edição têm responsabilidades separadas.
 | `game/ScriptRunner`, `game/ScriptHost` | Executor de sequências empilháveis de ações por tick, modo cutscene e contrato da cena para as ações |
 | `game/Dialogue` | Definição dos diálogos (`RoomDialogues` → `DialogueNode` → `DialogueChoice`) e `DialoguePlayer`, a conversa em andamento sobre o `ScriptRunner` |
 | `game/ActionCatalog` | Catálogo tipado de condições e efeitos das regras (`ArgType`, validação, execução, eventos de saída) |
+| `game/TriggerCatalog` | Catálogo dos gatilhos das regras (`[interact ...]`, `[use_item ...]`, `[look ...]`): palavra-chave, assinatura e se o player anda até o objeto |
 | `game/Interaction` | Gatilhos, condições, efeitos, picking por profundidade e cálculo de aproximação |
 | `game/Camera` | Câmera 2D suave com campo de visão fixo (`1280×720`), clamp nas bordas da sala e interpolação |
 | `game/Game` | Coordenador fino: recebe intenções (clique, uso de item, escolha de diálogo), dono de `SessionState`, `Scene`, `ScriptRunner`, `DialoguePlayer` e da fila de `GameEvent` |
@@ -157,7 +158,7 @@ entrada + uma função em `debug/CommandCatalog.cpp`, e o `help` e a lista do pa
 sozinhos. Comandos que mudam a definição (`set`, `move`, `load`, `undo`...) passam por
 `CommandConsole::commit` → `Game::applyRoom`; comandos que mudam o progresso (`flag`, `give`,
 `take`, `showobj`, `hideobj`) passam por `Game::changeSession`, e os que pedem algo ao jogo usam
-as intenções do `Game` (`use` → `useItemOnObject`; `goto` → `requestRoomChange`; `newgame` →
+as intenções do `Game` (`use` → `useItemOnObject`; `look` → `lookAtObject`; `goto` → `requestRoomChange`; `newgame` →
 `startNewGame`). `goto` e `newgame` não carregam a sala: emitem `RoomChangeRequested`, a mesma
 porta do `change_room`, e quem carrega é `Application::processGameEvents` (ou o
 `CommandScript`, sem janela), pela mesma função `enterRoom` de `content/RoomLibrary`. Nenhum
@@ -310,7 +311,7 @@ da ligação entre elas:
 - **`ScriptRunner` + `DialoguePlayer`**: executam sequências e conversas sobre as duas,
   pelo adaptador `Game::Host` (`ScriptHost`).
 
-Para dentro, o `Game` recebe intenções (`onClick`, `useItemOnObject`, `startDialogue`,
+Para dentro, o `Game` recebe intenções (`onClick`, `onSecondary`, `useItemOnObject`, `startDialogue`,
 `chooseDialogueOption`, `tick`, e, das ferramentas, `requestRoomChange` e `startNewGame`, que
 saem como `RoomChangeRequested`). Para fora, emite `GameEvent` (`std::variant`) numa fila
 em ordem. `Application` esvazia a fila com `drainEvents(buffer)` (troca de vetores, o
@@ -350,11 +351,14 @@ O projeto separa estritamente três categorias de estado:
    não é replanejada.
 
 Em `Interaction` / `InteractionFiles`, cada `InteractionRule` possui:
-- **Gatilho (`InteractionTrigger`)**: `interact <objectId>` (clique direto) ou
+- **Gatilho (`InteractionTrigger`)**: `interact <objectId>` (clique direto), `look <objectId>`
+  (`Game::onSecondary` / `Game::lookAtObject`: resolve sem aproximação e para quem andava) ou
   `use_item <itemId> <objectId>` (acionável via `Game::useItemOnObject` / `Game::useItemAt`,
   pronto para a UI de inventário). `*` no lugar do objeto ou do item faz uma **regra curinga**
   (`[interact *]`, `[use_item * <objectId>]`, `[use_item <itemId> *]`, `[use_item * *]`): a
-  resposta padrão quando nenhuma regra mais específica se aplica.
+  resposta padrão quando nenhuma regra mais específica se aplica. Os gatilhos vêm do
+  `game/TriggerCatalog`: leitura, gravação, validação, comparação e nível de curinga (um bit por
+  argumento, o primeiro mais leve) saem da assinatura, sem `if` por gatilho.
 - **Condições (`InteractionCondition`)**: consultas ao `SessionState`, sem efeito colateral:
   flags e contadores (`flag_set`, `flag_at_least`, `flag_equals`...), inventário (`has_item`...)
   e visibilidade de objeto (`object_visible`...).

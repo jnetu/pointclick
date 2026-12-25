@@ -37,13 +37,14 @@ struct Seed {
     std::size_t room = 0;
 };
 
-// Vocabulary the first and gallery assets do not use: signed integers, `face`, wildcards,
+// Vocabulary the first and gallery assets do not use: signed integers, `face`, wildcards, look,
 // flip_x, set_animation and the version 3 save keys.
 constexpr std::string_view kRulesExtras
         = "[interact *]\nflag_at_least knocks -3\nadd_flag knocks -1000000\nface left\n"
           "say \"Nada \\\"aqui\\\".\"\n\n[use_item * red_box]\nflag_equals knocks 999999\n"
           "set_animation porta_obj open\n\n[use_item brass_key *]\nadd_flag knocks 1\nface up\n\n"
-          "[use_item * *]\nwait 0.5\nchange_room gallery porta\n";
+          "[use_item * *]\nwait 0.5\nchange_room gallery porta\n\n[look *]\nsay \"Olhei.\"\n\n"
+          "[look red_box]\nface right\n";
 constexpr std::string_view kRoomExtras
         = "\n[spawn porta]\nfeet = 200, 500\nfacing = right\n\n[object porta_obj]\ntype = "
           "decoration\n"
@@ -81,7 +82,7 @@ constexpr std::string_view kSaveSeed
 // and 32768 are Room::maxScrollFactor and Room::maxLayerSize, next to values just past them. The M2
 // keys carry their own line breaks, so they land as whole lines; some have one axis missing or zero.
 constexpr std::size_t kNumberCount = 16;
-constexpr std::array<std::string_view, 48> kDictionary{"2147483647",
+constexpr std::array<std::string_view, 49> kDictionary{"2147483647",
                                                        "-2147483648",
                                                        "2147483648",
                                                        "-1",
@@ -112,6 +113,7 @@ constexpr std::array<std::string_view, 48> kDictionary{"2147483647",
                                                        "left",
                                                        "flip_x = 1",
                                                        "[use_item * *]",
+                                                       "[look *]",
                                                        "version = 4",
                                                        "\t",
                                                        "\n[layer x]\n",

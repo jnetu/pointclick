@@ -289,6 +289,21 @@ bool useCommand(CommandContext& context) {
     return context.done("Usando " + item + " em " + objectId);
 }
 
+bool lookCommand(CommandContext& context) {
+    std::string objectId;
+    if (!(context.args >> objectId) || !finished(context.args)) return context.usage();
+    Game& game = context.game;
+    if (!game.scene().room().findObject(objectId)) {
+        return context.fail("Objeto desconhecido: " + objectId);
+    }
+    if (!game.scene().isObjectVisible(objectId)) return context.fail("Objeto oculto: " + objectId);
+    if (game.inCutscene()) return context.fail("Sequencia em andamento; tente de novo depois");
+    if (!game.lookAtObject(objectId)) {
+        return context.fail("Nada aconteceu: nenhuma regra [look " + objectId + "] se aplica");
+    }
+    return context.done("Olhando " + objectId);
+}
+
 bool gotoCommand(CommandContext& context) {
     std::string roomId;
     std::string spawnId;
@@ -403,6 +418,7 @@ constexpr CommandDescriptor kCommands[]{
     {"hideobj", "hideobj <sala.objeto|objeto>", "Esconde o objeto (visibilidade da sessao)",
      visibilityCommand},
     {"use", "use <item> <objeto>", "Usa um item do inventario no objeto ([use_item])", useCommand},
+    {"look", "look <objeto>", "Olha o objeto sem andar ate ele ([look])", lookCommand},
     {"goto", "goto <sala> [spawn]", "Troca de sala como change_room, mantendo o progresso",
      gotoCommand},
     {"newgame", "newgame", "Recomeca do zero na sala inicial, como --new-game", newGameCommand},

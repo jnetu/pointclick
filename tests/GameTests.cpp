@@ -1039,6 +1039,132 @@ TEST_CASE("testFaceDirection") {
             == "idle_left");
 }
 
+// M3-02 (T3, T4): [look] answers from where the player stands. One who was walking stops there and
+// the pending interaction is dropped, but only when a rule answers; the target is the click's.
+TEST_CASE("testLookTrigger") {
+    Room room = RoomPresets::firstRoom();
+    room.scenery.push_back({{1000.0F, 340.0F, 80.0F, 60.0F},
+                            {90, 90, 90, 255},
+                            SceneObjectType::decoration,
+                            {},
+                            "poster",
+                            {},
+                            "idle"});
+    const SDL_FPoint onBlue{430.0F, 410.0F};
+    const SDL_FPoint onRed{865.0F, 480.0F};
+    const SDL_FPoint onPoster{1040.0F, 370.0F};
+    const SDL_FPoint floor{200.0F, 640.0F};
+    const auto rule = [](InteractionTrigger trigger, std::string text,
+                         std::vector<InteractionCondition> conditions = {}) {
+        return InteractionRule{.trigger = std::move(trigger),
+                               .conditions = std::move(conditions),
+                               .effects = {InteractionEffect::make("say", {std::move(text)})}};
+    };
+    RoomInteractions rules{{
+        rule(InteractionTrigger::interact("blue_box"), "Mexi na azul."),
+        rule(InteractionTrigger::look("red_box"), "Uma caixa vermelha."),
+        rule(InteractionTrigger::look("poster"), "Agora acesa.",
+             {InteractionCondition::make("flag_set", {"lit"})}),
+        rule(InteractionTrigger::look("poster"), "Um cartaz."),
+    }};
+    const auto spoken = [](const Game& game) {
+        const FloatingText& line = game.scene().floatingText();
+        return line.isVisible() ? line.text() : std::string();
+    };
+    const auto samePlace = [](const SDL_FPoint a, const SDL_FPoint b) {
+        return a.x == b.x && a.y == b.y;
+    };
+    const auto run = [](Game& game, const int ticks) {
+        for (int i = 0; i < ticks; ++i) game.tick(0.05F);
+    };
+
+    // From afar: the line is up in the same call and the feet never move.
+    {
+        Game game(room);
+        game.setInteractions(rules);
+        const SDL_FPoint start = game.scene().player().feet();
+        game.onSecondary(onRed);
+        REQUIRE(spoken(game) == "Uma caixa vermelha.");
+        run(game, 20);
+        REQUIRE((!game.scene().player().moving() && !game.inCutscene()));
+        REQUIRE(samePlace(game.scene().player().feet(), start));
+        // Conditions work as in any rule.
+        REQUIRE((game.lookAtObject("poster") && spoken(game) == "Um cartaz."));
+        game.changeSession([](SessionState& session) { session.setFlag("lit"); });
+        REQUIRE((game.lookAtObject("poster") && spoken(game) == "Agora acesa."));
+    }
+
+    // Walking to an interaction: a look without a rule changes nothing, one with a rule stops the
+    // player there and the interaction never happens.
+    {
+        Game game(room);
+        game.setInteractions(rules);
+        game.onClick(onBlue);
+        run(game, 3);
+        REQUIRE((game.scene().player().moving() && game.scene().pendingInteraction()));
+        game.onSecondary(onBlue); // clickable, but only by [interact]
+        game.onSecondary(floor);
+        REQUIRE((!game.lookAtObject("blue_box") && !game.lookAtObject("nobody")));
+        REQUIRE((game.scene().player().moving() && game.scene().pendingInteraction()));
+        REQUIRE(spoken(game).empty());
+
+        const SDL_FPoint here = game.scene().player().feet();
+        game.onSecondary(onRed);
+        REQUIRE(spoken(game) == "Uma caixa vermelha.");
+        REQUIRE((!game.scene().player().moving() && !game.scene().pendingInteraction()));
+        run(game, 200);
+        REQUIRE(samePlace(game.scene().player().feet(), here));
+        REQUIRE(spoken(game).empty()); // expired, and "Mexi na azul." was never said
+    }
+
+    // The two verbs never answer for each other. A click on an object with only [look] still picks
+    // it (T4): the player walks up and nothing is said.
+    {
+        Game game(room);
+        game.setInteractions(rules);
+        game.onClick(onRed);
+        REQUIRE((game.scene().pendingInteraction()
+                 && game.scene().pendingInteraction()->objectId == "red_box"));
+        run(game, 200);
+        REQUIRE((!game.scene().player().moving() && spoken(game).empty()));
+    }
+
+    // [look *] is the fallback of every object, below the exact rules, and never of a click.
+    {
+        RoomInteractions wildcard = rules;
+        wildcard.rules.insert(wildcard.rules.begin(),
+                              rule(InteractionTrigger::look("*"), "Nada demais."));
+        Game game(room);
+        game.setInteractions(wildcard);
+        game.onSecondary(onBlue);
+        REQUIRE(spoken(game) == "Nada demais.");
+        game.onSecondary(onRed);
+        REQUIRE(spoken(game) == "Uma caixa vermelha.");
+        // Hidden: neither picked nor reached by its ID.
+        game.changeSession(
+                [](SessionState& session) { session.setObjectVisible("first", "poster", false); });
+        game.onSecondary(onPoster);
+        REQUIRE((spoken(game) == "Uma caixa vermelha." && !game.lookAtObject("poster")));
+    }
+
+    // During a sequence the secondary action does nothing, not even skip the line.
+    {
+        rules.rules.push_back({.trigger = InteractionTrigger::look("blue_box"),
+                               .conditions = {},
+                               .effects = {InteractionEffect::make("say", {"Primeira."}),
+                                           InteractionEffect::make("say", {"Segunda."})}});
+        Game game(room);
+        game.setInteractions(rules);
+        game.onSecondary(onBlue);
+        REQUIRE((game.inCutscene() && spoken(game) == "Primeira."));
+        game.onSecondary(onRed);
+        REQUIRE((!game.lookAtObject("red_box") && spoken(game) == "Primeira."));
+        game.onClick(onRed); // the primary one still skips
+        game.tick(0.05F);
+        REQUIRE(spoken(game) == "Segunda.");
+    }
+}
+
 // F4 / C12: wildcard rules answer item uses and clicks that have no specific rule. Levels
 // (most specific first): exact, `* obj`, `item *`, `* *`; file order only breaks ties.
 TEST_CASE("testWildcardRules") {

@@ -1,9 +1,11 @@
 #include "debug/CommandConsole.hpp"
 #include "content/RoomLibrary.hpp"
+#include "content/TextFormat.hpp"
 #include "debug/CommandCatalog.hpp"
+#include "debug/EditorParameters.hpp"
 #include "game/Game.hpp"
-#include "game/RoomParameters.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <locale>
 #include <sstream>
@@ -88,8 +90,9 @@ bool CommandConsole::commit(Game& game, Room room, std::string& output, const bo
 
 bool CommandConsole::setParameter(Game& game, const std::string_view key, const float value,
                                   std::string& output) {
-    const auto* parameter = findRoomParameter(key);
-    if (!parameter) {
+    const std::vector<EditorParameter> parameters = editorParameters(game.scene().room());
+    const auto parameter = std::ranges::find(parameters, key, &EditorParameter::key);
+    if (parameter == parameters.end()) {
         output = "Parametro desconhecido: " + std::string(key);
         return false;
     }
@@ -99,7 +102,25 @@ bool CommandConsole::setParameter(Game& game, const std::string_view key, const 
     }
     Room room = game.scene().room();
     parameter->write(room, value);
-    return commit(game, std::move(room), output);
+    std::string warning;
+    if (!parameter->roomParameter) {
+        // --check only warns when no `back` layer covers the screen; here the author is looking
+        // at one layer. A layer that covers it with factor 0 (that is, at the start of the room)
+        // has a gap only because of its factor; a strip that never covers it is left alone.
+        const RoomLayer& layer = room.layers[parameter->layer];
+        RoomLayer still = layer;
+        still.scrollFactor = {0.0F, 0.0F};
+        if (layer.plane == LayerPlane::back && layerCoversViewport(still, room)
+            && !layerCoversViewport(layer, room)) {
+            const SDL_FPoint minimum = layerCoverSize(layer, room);
+            warning = "\nAviso: " + layer.id + " nao cobre a tela ate o fim da sala (minimo "
+                      + TextFormat::number(minimum.x) + "x" + TextFormat::number(minimum.y)
+                      + " em 0,0)";
+        }
+    }
+    if (!commit(game, std::move(room), output)) return false;
+    output += warning;
+    return true;
 }
 
 bool CommandConsole::undo(Game& game, std::string& output) {

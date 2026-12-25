@@ -230,8 +230,30 @@ andam e conversam nas salas de `assets/rooms` (um caso por sala), em vez de só 
 
 Tudo aqui depende de uma janela com GPU, de outra plataforma ou de um asset que ainda não existe:
 
-- **VSync** (D2) e **`flip_x`** (F7) numa janela com GPU real. O `flip_x` já é provado em pixels
-  no renderer de software (F3, porta gêmea); falta só a GPU.
+- ~~**VSync** (D2) numa janela com GPU real~~ ✅ 25/12/2026 (M2-33, só macOS/Metal a 60 Hz; tela de
+  120 Hz ou outro sistema seguem sem prova).
+- **`flip_x`** (F7) numa janela com GPU real. Já é provado em pixels no renderer de software (F3,
+  porta gêmea); falta só a GPU.
+- **Sala `stage`** (M2-33): conferida numa janela real em 25/12/2026, num MacBook com M5 (macOS
+  27.3.1, SDL 3.4.20, tela interna a 60 Hz, janela de 1280×720 com densidade 2, `renderer=metal`),
+  build `debug`, com uma cópia dos assets e `--new-game --no-save`. O executável rodou dentro de um
+  `.app` temporário, exigência do controle de tela.
+  - **Visto pelo usuário, em movimento:** de ponta a ponta e de volta, nenhuma costura nem borda
+    vazia; céu mais lento que as colinas, colinas mais lentas que o chão, folhagem mais rápida;
+    movimento suave, inclusive com a câmera parando.
+  - **Visto pelo Claude, em capturas da janela:** bordas cobertas nas duas pontas; player atrás do
+    fuste do pilar e na frente abaixo da base; folhagem cobrindo o player; clique na janela pintada
+    (anda e fala) e no pilar; rota desviando da cerca por baixo; `show hotspots 1`/`0` e
+    `show layers 1` alinhados com a arte; `stage_hills.png` renomeado na cópia: quadriculado roxo,
+    aviso no log e o jogo segue; ajuste da paralaxe pelo painel.
+  - **Medido** com uma biblioteca de interposição fora do projeto (`SDL_LoadPNG`,
+    `SDL_CreateTextureFromSurface`, `SDL_RenderPresent`; nada ficou no código): os seis PNGs do
+    primeiro quadro custam 1,3 a 2,1 ms, carga e textura somadas, em três aberturas. Rolando a
+    sala, 1.200 quadros com média de 16,68 ms e um de 33 ms.
+  - **Em aberto:** uma pausa única de 34 a 46 ms logo depois do primeiro ou do segundo quadro, em
+    todas as aberturas, sem carga de PNG nela; a causa não foi investigada. Não conferidos: tela
+    cheia, outros tamanhos de janela, tela de 120 Hz, outro sistema, e o engasgo com PNGs de
+    tamanho real (M9).
 - **Android** (C8): leitura do `player.actor`, das fontes e dos PNGs de dentro do APK.
 - ~~**CI no GitHub Actions** (M17)~~ **Removida em 14/11/2026** (o workflow nunca rodou: conta
   bloqueada por billing, e o serviço é pago). Os riscos que ela existia para provar continuam

@@ -1,7 +1,8 @@
 #include "debug/DebugEditor.hpp"
-#include "game/RoomParameters.hpp"
+#include "debug/EditorParameters.hpp"
 #include "game/Game.hpp"
 
+#include <algorithm>
 #include <cctype>
 
 void DebugEditor::activate(Game& game) {
@@ -51,7 +52,9 @@ bool DebugEditor::onToolAction(const ToolAction key, Game& game) {
     // Panel hidden to test the room: only TAB and ESC are the editor's. Arrows and Enter go on
     // to the gameplay UI (dialogue menu).
     if (!panelVisible_ && key != ToolAction::togglePanel && key != ToolAction::close) return false;
-    const auto parameters = roomParameters();
+    const std::vector<EditorParameter> parameters = editorParameters(game.scene().room());
+    // The room may have changed to one with fewer layers since the last key.
+    selected_ = std::min(selected_, parameters.size() - 1);
     switch (key) {
     case ToolAction::toggleEditor: break;
     case ToolAction::togglePanel: panelVisible_ = !panelVisible_; command_.clear(); break;
@@ -61,11 +64,9 @@ bool DebugEditor::onToolAction(const ToolAction key, Game& game) {
     case ToolAction::decrease:
     case ToolAction::increase: {
         const auto& parameter = parameters[selected_];
-        (void)console_.setParameter(
-                game, parameter.key,
-                parameter.read(game.scene().room())
-                        + (key == ToolAction::increase ? parameter.step : -parameter.step),
-                status_);
+        (void)console_.setParameter(game, parameter.key,
+                                    parameter.stepped(key == ToolAction::increase ? 1 : -1),
+                                    status_);
         break;
     }
     case ToolAction::backspace: if (!command_.empty()) command_.pop_back(); break;

@@ -13,6 +13,7 @@
 #include "debug/DebugEditor.hpp"
 #include "debug/DebugOverlay.hpp"
 #include "debug/DiagnosticsOverlay.hpp"
+#include "debug/EditorParameters.hpp"
 #include "game/Identifier.hpp"
 #include "game/Game.hpp"
 #include "graphics/Renderer.hpp"
@@ -1448,6 +1449,108 @@ TEST_CASE("testLayersCommandAndView") {
     renderer.shutdown();
     SDL_DestroyWindow(window);
     SDL_Quit();
+}
+
+// The parallax of each layer is adjustable like a room parameter (arrows and `set`), but only in
+// the tools: the room file keeps its own `scroll_factor` key.
+TEST_CASE("testLayerParallaxParameters") {
+    const TempDirectory testDirectory("pointclick-parallax-tests");
+    const RoomLibrary assets = openLibrary(std::filesystem::path(POINTCLICK_SOURCE_DIR)
+                                           / "assets/rooms");
+    RoomBundleResult loaded = assets.loadBundle("stage.room");
+    REQUIRE(loaded.bundle);
+    const Room stage = loaded.bundle->room;
+    Game game(stage);
+    const auto factor = [&](const std::string_view id) {
+        const RoomLayer* layer = game.scene().room().findLayer(id);
+        REQUIRE(layer);
+        return layer->scrollFactor;
+    };
+
+    // Two rows per layer after the room's own, in file order; none without layers.
+    const std::vector<EditorParameter> rows = editorParameters(stage);
+    const std::size_t firstLayerRow = roomParameters().size();
+    REQUIRE(rows.size() == firstLayerRow + 8);
+    REQUIRE(rows[firstLayerRow - 1].key == roomParameters().back().key);
+    REQUIRE(rows[firstLayerRow].key == "layer.sky.scroll_x");
+    REQUIRE(rows[firstLayerRow].value == 0.2F);
+    REQUIRE(rows[firstLayerRow + 1].key == "layer.sky.scroll_y");
+    REQUIRE(rows.back().key == "layer.foliage.scroll_y");
+    REQUIRE(editorParameters(RoomPresets::firstRoom()).size() == firstLayerRow);
+
+    // Arrows: up from the first row wraps to the last layer; each key moves one clean step.
+    DebugEditor editor;
+    const RoomLibrary library = openLibrary(testDirectory.path());
+    editor.setLibrary(library);
+    REQUIRE(editor.onTextInput("DEBUG", game));
+    for (int up = 0; up < 2; ++up) editor.onToolAction(ToolAction::previous, game);
+    REQUIRE(editor.selected() == rows.size() - 2); // layer.foliage.scroll_x
+    for (int step = 0; step < 3; ++step) editor.onToolAction(ToolAction::increase, game);
+    REQUIRE((factor("foliage").x == 1.45F && factor("foliage").y == 1.0F));
+    editor.onToolAction(ToolAction::decrease, game);
+    REQUIRE(factor("foliage").x == 1.4F);
+
+    // `set`, the same keys: one axis of one layer, the feet and the other layers untouched.
+    const SDL_FPoint feet = game.scene().player().feet();
+    command(editor, game, "set layer.sky.scroll_x 0.1");
+    REQUIRE((factor("sky").x == 0.1F && factor("sky").y == 0.0F));
+    REQUIRE((factor("hills").x == 0.5F && factor("ground").x == 1.0F));
+    REQUIRE(editor.status().find("Aviso") == std::string::npos);
+    REQUIRE((game.scene().player().feet().x == feet.x && game.scene().player().feet().y == feet.y));
+    command(editor, game, "undo");
+    REQUIRE(factor("sky").x == 0.2F);
+
+    // Refused: out of 0 to 4, unknown layer or axis. Nothing changes.
+    for (const std::string_view refused :
+         {"set layer.sky.scroll_x 4.1", "set layer.sky.scroll_x -0.1", "set layer.sky.scroll_x nan",
+          "set layer.moon.scroll_x 1", "set layer.sky.scroll_z 1"}) {
+        command(editor, game, refused);
+        REQUIRE((factor("sky").x == 0.2F && factor("sky").y == 0.0F));
+    }
+
+    // The sky is 1600 wide: past 0.25 it ends before the screen does. Applied, with a warning
+    // on every edit that leaves the gap there (not only the one that opens it).
+    command(editor, game, "set layer.sky.scroll_x 0.25");
+    REQUIRE(editor.status().find("Aviso") == std::string::npos);
+    command(editor, game, "set layer.sky.scroll_x 0.3");
+    REQUIRE(factor("sky").x == 0.3F);
+    REQUIRE(editor.status().find("Aviso: sky nao cobre a tela ate o fim da sala (minimo")
+            != std::string::npos);
+    command(editor, game, "set layer.sky.scroll_x 0.35");
+    REQUIRE(editor.status().find("minimo 1728x720 em 0,0") != std::string::npos);
+    command(editor, game, "set layer.sky.scroll_x 0.3");
+    // Never for a `front` layer, nor for a `back` strip that covers the screen nowhere.
+    command(editor, game, "set layer.foliage.scroll_x 2");
+    REQUIRE(editor.status().find("Aviso") == std::string::npos);
+    {
+        Room strip = stage;
+        strip.layers[1].size = {1920.0F, 200.0F};
+        Game partial(strip);
+        CommandConsole console;
+        console.begin(partial);
+        const CommandResult moved = console.execute("set layer.hills.scroll_x 0.9", partial);
+        REQUIRE((moved.ok && moved.output.find("Aviso") == std::string::npos));
+    }
+
+    // `save` writes the format's own key and reads back the same room.
+    command(editor, game, "save tuned.room");
+    std::ifstream file(testDirectory.path() / "tuned.room");
+    const std::string text{std::istreambuf_iterator<char>(file), {}};
+    REQUIRE(text.find("scroll_factor = 0.3, 0") != std::string::npos);
+    REQUIRE((text.find("scroll_x") == std::string::npos
+             && text.find("scroll_y") == std::string::npos));
+    const RoomLoadResult reread = library.loadRoom("tuned.room");
+    REQUIRE((reread.room && reread.room->layers == game.scene().room().layers));
+
+    command(editor, game, "reset");
+    REQUIRE(game.scene().room().layers == stage.layers);
+
+    // A room without layers while a layer row is selected: the next key starts from a real row.
+    std::string error;
+    REQUIRE(game.applyRoom(RoomPresets::firstRoom(), true, error));
+    REQUIRE(editor.selected() >= firstLayerRow);
+    editor.onToolAction(ToolAction::previous, game);
+    REQUIRE(editor.selected() == firstLayerRow - 2);
 }
 
 // M2-27 (follow-up): layers that share their visible corner (a `stage`-like room, every layer

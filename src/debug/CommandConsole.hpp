@@ -71,7 +71,9 @@ public:
                 std::optional<RoomInteractions> nextInteractions = std::nullopt,
                 std::optional<RoomDialogues> nextDialogues = std::nullopt,
                 std::string_view spawnId = {});
-    // A RoomParameters entry by key, range-checked, through commit.
+    // A row of debug/EditorParameters by key (a RoomParameters entry or a layer's parallax),
+    // range-checked, through commit. A factor that leaves part of the screen bare is applied and
+    // reported in output.
     bool setParameter(Game& game, std::string_view key, float value, std::string& output);
     bool undo(Game& game, std::string& output);
     bool reset(Game& game, std::string& output);

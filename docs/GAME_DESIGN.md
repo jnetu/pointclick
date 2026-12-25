@@ -35,7 +35,9 @@ segunda sala de exemplo com parâmetros e objetos diferentes; as duas se ligam p
 Digite **DEBUG** enquanto a janela está em foco. Não precisa apertar Enter
 para abrir o editor. Maiúsculas e minúsculas funcionam.
 
-- **Cima/baixo:** selecionar um parâmetro da lista.
+- **Cima/baixo:** selecionar um parâmetro da lista (o topo do painel mostra a página; subir a
+  partir do primeiro vai para o último). Depois dos parâmetros da sala vêm os da paralaxe, dois por
+  camada: `layer.<id>.scroll_x` e `layer.<id>.scroll_y`.
 - **Esquerda/direita:** diminuir/aumentar pelo passo indicado.
 - **Enter:** executar o comando digitado na linha inferior.
 - **Backspace:** apagar o último caractere do comando.
@@ -65,6 +67,7 @@ mensagem e preservam o estado anterior.
 | `set perspective.far_scale 0.6` | Escala no fundo |
 | `set room.width 2560` | Sala panorâmica com rolagem horizontal suave da câmera |
 | `set room.walkable_y 320` | Limite superior para os pés |
+| `set layer.sky.scroll_x 0.3` | Paralaxe horizontal da camada `sky`, de `0` (parada na tela) a `4`; `1` anda com a sala. `scroll_y` é a vertical, que só age em sala mais alta que a tela. No arquivo, o `save` grava os dois em `scroll_factor`. Se a camada `back` passar a acabar antes do fim da sala, a mudança vale e o status avisa com o tamanho mínimo |
 | `teleport 640 500` | Reposiciona os pés em chão livre; não altera o ponto inicial salvo |
 | `move red_box 850 460` | Move o objeto e sua base de colisão juntos |
 | `size red_box 120 140` | Ajusta o tamanho visual; a base e a `baseline` precisam caber nele (o `size` não muda a `baseline`: encolher abaixo dela é recusado) |

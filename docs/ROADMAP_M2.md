@@ -1,6 +1,6 @@
 # M2 — Fundo, camadas e hotspots: plano de execução
 
-**Data:** 14/11/2026 · **Origem:** `docs/ROADMAP.md`, seção 5 (M2) · **Estado:** em andamento; F0 e F1 feitas (M2-01 a M2-10), F2 com M2-11 a M2-13 feitas (M2-14 e M2-15 opcionais, decisão depois do marco B), F3 feita (M2-16 a M2-19), F4 feita (M2-20 a M2-25), F5 feita (M2-26 a M2-28), F6 com M2-29 a M2-32 feitas, próxima M2-33 ·
+**Data:** 14/11/2026 · **Origem:** `docs/ROADMAP.md`, seção 5 (M2) · **Estado:** em andamento; F0 e F1 feitas (M2-01 a M2-10), F2 com M2-11 a M2-13 feitas (M2-14 e M2-15 opcionais, decisão depois do marco B), F3 feita (M2-16 a M2-19), F4 feita (M2-20 a M2-25), F5 feita (M2-26 a M2-28), F6 feita (M2-29 a M2-33, marco C), próxima M2-34 ·
 **Tamanho:** 38 micro-tarefas, cerca de 6 a 9 dias de trabalho (S ≤ 1 h, M ≤ meio dia, L ≤ 1 dia).
 
 Este documento fatia o M2 em passos pequenos, cada um com **o que toca**, **quando está pronto** e
@@ -139,7 +139,7 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
 | F3 Profundidade (`baseline`) | M2-16 a M2-19 | player passa atrás de objeto alto | 4/4 |
 | F4 Hotspots | M2-20 a M2-25 | áreas invisíveis clicáveis e paredes invisíveis | 6/6 |
 | F5 Ferramentas | M2-26 a M2-28 | editor/`--exec`/`--check` enxergam tudo | 3/3 |
-| F6 Playground | M2-29 a M2-33 | **marco C:** sala `stage` jogável e testada | 4/5 |
+| F6 Playground | M2-29 a M2-33 | **marco C:** sala `stage` jogável e testada | 5/5 |
 | F7 Documentação e fechamento | M2-34 a M2-38 | docs, fuzz, verificação completa | 0/5 |
 
 ---
@@ -675,11 +675,25 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
   quem acusa essa mutação (e a de 290) é a cópia sem colisão. Nos frames jogáveis só uma `baseline`
   bem menor aparece (200: o player com os pés em 470 passa para a frente).
   Passa sozinho e com `--order-by=rand` (sementes 1, 42 e 1234); `ctest` 27/27 na `debug`.
-- [ ] **M2-33 · S · Arg. sim — Janela real (manual).**
+- [x] **M2-33 · S · Arg. sim — Janela real (manual).**
   Abrir `pointclick --rooms assets/rooms --room stage west` numa janela Metal e conferir: nenhuma
   costura nas bordas das camadas ao rolar, paralaxe suave com o VSync, `show hotspots 1` mostra os
   contornos, o quadriculado roxo aparece ao renomear um PNG. Registrar em `docs/ROADMAP.md`, seção
   3.3 (execução em janela real, como as verificações do F2).
+  Feito em 25/12/2026 num MacBook com M5 (macOS 27.3.1, tela interna a 60 Hz, `renderer=metal`,
+  VSync ligado); o detalhe, com quem viu o quê, está em `docs/ROADMAP.md`, seção 3.3. Nenhuma costura
+  nem tremor: o deslocamento das camadas **não** foi arredondado ao pixel. O contorno da cerca sai
+  amarelo e não ciano, porque a base de colisão dela tem o mesmo retângulo do hotspot e é
+  desenhada por cima (ordem proposital do `DebugOverlay`); em ciano fica só o ID.
+  **Ajuste da paralaxe no editor (pedido durante a conferência):** o painel ganhou duas linhas por
+  camada, `layer.<id>.scroll_x` e `layer.<id>.scroll_y` (0 a 4, passo 0,05), que as setas e o
+  `set` mudam como os parâmetros da sala, com `undo`, `reset`, `save` e `--exec`. Elas só existem
+  em `debug/EditorParameters`: não entram em `RoomParameters`, que é também o que o `.room` lê e
+  grava, e o arquivo continua só com `scroll_factor`. O status avisa quando o fator faz uma camada
+  `back` acabar antes do fim da sala (o `--check` só avisa quando nenhuma `back` cobre a tela), e o
+  painel mostra a página. O passo das setas passou a arredondar em milésimos, também nos outros
+  parâmetros (evita gravar `0.35000002`). `testLayerParallaxParameters` em `tests/EditorTests.cpp`;
+  setas, `set`, aviso e `reset` conferidos na janela.
 
 ### F7 — Documentação e fechamento
 
@@ -714,8 +728,8 @@ renderer ficam comigo; testes em lote, documentação e arte sintética podem ir
 | Risco | O que fazer |
 | --- | --- |
 | **Textura grande demais**: uma sala de 8192 px de largura pode estourar o limite de textura da GPU em celular (muitos aceitam 4096). | Aviso no `ArtCheck` para PNG de camada acima de 4096 px de lado (junto da M2-10); tiles ficam para o L4. Os playgrounds ficam abaixo disso (a arte do `stage` tem no máximo 640 px de lado, M2-29). |
-| **Engasgo no primeiro desenho** de um PNG grande (a carga é síncrona em `SpriteLibrary::imageFor`). | Já é o M9; não mexer aqui. Anotar o tempo medido na M2-33. |
-| **Costura entre camadas** por coordenada fracionária com a câmera interpolada. | `SDL_RenderTexture` com `float`; conferir na janela real (M2-33). Se aparecer, arredondar o deslocamento da camada ao pixel. |
+| **Engasgo no primeiro desenho** de um PNG grande (a carga é síncrona em `SpriteLibrary::imageFor`). | Já é o M9; não mexer aqui. Medido na M2-33: 1,3 a 2,1 ms para os seis PNGs do primeiro quadro da `stage` (pequenos; não vale para arte de tamanho real). |
+| **Costura entre camadas** por coordenada fracionária com a câmera interpolada. | `SDL_RenderTexture` com `float`; conferido na janela real (M2-33): não apareceu costura nem tremor, nada foi arredondado. |
 | **Salas antigas mudando em silêncio** (placeholder, profundidade, ponto de chegada). | M2-02 trava o comportamento antes; M2-07 prova que o arquivo regravado é igual. |
 | **Hotspot sobre camada com paralaxe** não acompanha a imagem (picking é em coordenadas do mundo, fator 1). | Documentar na M2-34; regra de ouro: hotspot casa com a camada de fator 1. |
 | **Aggregate init** de `SceneObject` em testes e no loader (`{{}, cor, tipo, {}, id, {}, "idle"}`). | Campos novos entram **no fim** da struct com valor padrão; compilar todos os alvos depois de cada mudança de struct. |

@@ -42,6 +42,7 @@ a renderização e as ferramentas de edição têm responsabilidades separadas.
 | `game/Player` | Posição atual/anterior e execução dos pontos da rota |
 | `game/Navigation` | Grade dinâmica por sala, obstáculos, A* e simplificação segura das rotas; destino inalcançável = um flood-fill + um A* |
 | `game/StringMap` | Mapa por `std::string` com hash transparente (consulta por `string_view` sem alocar) |
+| `debug/EditorParameters` | Linhas ajustáveis do painel, também as chaves do `set`: os `RoomParameters` e a paralaxe de cada `[layer]` (`layer.<id>.scroll_x`/`scroll_y`). As de camada só existem nas ferramentas e editam `RoomLayer::scrollFactor`; o `.room` continua com `scroll_factor` |
 | `debug/DebugEditor` | Ferramenta opcional (`POINTCLICK_ENABLE_TOOLS`): `ToolInputConsumer` que reconhece DEBUG/F1/Select, faz o hit-test do painel, ajusta parâmetros pelas setas e entrega a linha digitada ao `CommandConsole` (a resposta vira o status) |
 | `debug/CommandCatalog` | Catálogo dos comandos do editor e do `--exec` (`CommandDescriptor`: nome, uso, descrição, função). `help`, a lista do painel e o "Use:" dos comandos novos saem daqui |
 | `debug/CommandConsole` | Lado de comando das ferramentas, sem entrada nem desenho: estado compartilhado (biblioteca de salas, recarga de arte, pontos de `undo`/`reset`, `DebugViews`, sala do `newgame`) e `execute(linha, game)` → `CommandResult{ok, output}` |

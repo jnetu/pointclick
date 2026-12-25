@@ -43,6 +43,8 @@ public:
     [[nodiscard]] bool active() const { return active_; }
     [[nodiscard]] bool panelVisible() const { return active_ && panelVisible_; }
     [[nodiscard]] const DebugViews& views() const { return console_.views(); }
+    // A row of editorParameters; past the end after a change to a room with fewer layers, until
+    // the next key.
     [[nodiscard]] std::size_t selected() const { return selected_; }
     [[nodiscard]] const std::string& command() const { return command_; }
     [[nodiscard]] const std::string& status() const { return status_; }

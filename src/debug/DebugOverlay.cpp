@@ -1,7 +1,7 @@
 #include "debug/DebugOverlay.hpp"
 #include "debug/CommandCatalog.hpp"
 #include "debug/DiagnosticsOverlay.hpp"
-#include "game/RoomParameters.hpp"
+#include "debug/EditorParameters.hpp"
 #include "debug/DebugEditor.hpp"
 #include "game/Game.hpp"
 #include "game/World.hpp"
@@ -190,25 +190,28 @@ void DebugOverlay::draw(SDL_Renderer* renderer, const Game& game,
     SDL_SetRenderDrawColor(renderer, 242, 217, 139, 255);
     SDL_RenderDebugTextFormat(renderer, x, y, "DEBUG | sala: %s | ESC/F1: sair", game.scene().room().id.c_str());
     SDL_SetRenderDrawColor(renderer, 214, 223, 232, 255);
-    SDL_RenderDebugText(renderer, x, y + 24, "CIMA/BAIXO: selecionar | ESQ/DIR: alterar");
     SDL_RenderDebugText(renderer, x, y + 40, "TAB/X: ocultar painel e testar a sala inteira.");
-    const auto parameters = roomParameters();
+    const std::vector<EditorParameter> parameters = editorParameters(game.scene().room());
+    const std::size_t selectedRow = std::min(editor.selected(), parameters.size() - 1);
     constexpr std::size_t pageSize = 16;
-    const auto first = (editor.selected() / pageSize) * pageSize;
+    const auto first = (selectedRow / pageSize) * pageSize;
+    SDL_RenderDebugTextFormat(renderer, x, y + 24,
+                              "CIMA/BAIXO: selecionar | ESQ/DIR: alterar | pagina %d/%d",
+                              static_cast<int>(first / pageSize) + 1,
+                              static_cast<int>((parameters.size() - 1) / pageSize) + 1);
     for (std::size_t i = first; i < std::min(first + pageSize, parameters.size()); ++i) {
         const auto& parameter = parameters[i];
         const float rowY = y + 70 + static_cast<float>(i - first) * 20;
-        if (editor.selected() == i) {
+        if (selectedRow == i) {
             SDL_SetRenderDrawColor(renderer, 38, 63, 90, 255);
             const SDL_FRect highlight{x - 4, rowY - 4, panel.w - 20, 18};
             SDL_RenderFillRect(renderer, &highlight);
         }
         SDL_SetRenderDrawColor(renderer, 226, 233, 241, 255);
-        SDL_RenderDebugTextFormat(renderer, x, rowY, "%s %-25s %8.2f",
-                                  editor.selected() == i ? ">" : " ",
-                                  parameter.key.data(), parameter.read(game.scene().room()));
+        SDL_RenderDebugTextFormat(renderer, x, rowY, "%s %-25s %8.2f", selectedRow == i ? ">" : " ",
+                                  parameter.key.c_str(), parameter.value);
     }
-    const auto& selected = parameters[editor.selected()];
+    const auto& selected = parameters[selectedRow];
     SDL_SetRenderDrawColor(renderer, 165, 195, 218, 255);
     SDL_RenderDebugText(renderer, x, y + 402, selected.description.data());
     SDL_RenderDebugTextFormat(renderer, x, y + 420, "Intervalo: %.2f a %.2f | Passo: %.2f",

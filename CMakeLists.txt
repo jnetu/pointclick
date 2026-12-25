@@ -120,7 +120,8 @@ if(POINTCLICK_ENABLE_TOOLS)
             src/debug/CommandScript.cpp
             src/debug/DebugEditor.cpp
             src/debug/DebugOverlay.cpp
-            src/debug/DiagnosticsOverlay.cpp)
+            src/debug/DiagnosticsOverlay.cpp
+            src/debug/EditorParameters.cpp)
     target_link_libraries(pointclick_tools PUBLIC pointclick_content pointclick_graphics)
     target_compile_definitions(pointclick_tools PUBLIC POINTCLICK_TOOLS=1)
     list(APPEND POINTCLICK_LAYER_TARGETS pointclick_tools)

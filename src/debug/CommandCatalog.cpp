@@ -376,7 +376,8 @@ bool helpCommand(CommandContext& context) {
 
 // Order = the order of `help` and of the panel's list: room editing, then the session.
 constexpr CommandDescriptor kCommands[]{
-    {"set", "set <parametro> <valor>", "Muda um parametro da sala (a lista do painel)", setCommand},
+    {"set", "set <parametro> <valor>",
+     "Muda um parametro da sala ou a paralaxe de uma camada (lista do painel)", setCommand},
     {"teleport", "teleport <x> <y>", "Poe os pes do player num ponto caminhavel", teleportCommand},
     {"move", "move <objeto> <x> <y>", "Move o objeto na definicao da sala", objectCommand},
     {"size", "size <objeto> <w> <h>", "Muda largura e altura do objeto", objectCommand},

@@ -37,21 +37,46 @@ InteractionTrigger InteractionTrigger::useItem(std::string itemId, std::string o
     return {InteractionTriggerKind::useItem, std::move(objectId), std::move(itemId)};
 }
 
+InteractionTrigger InteractionTrigger::look(std::string objectId) {
+    return {InteractionTriggerKind::look, std::move(objectId), {}};
+}
+
 bool InteractionTrigger::matches(const InteractionTrigger& event) const noexcept {
-    if (kind != event.kind || (objectId != wildcard && objectId != event.objectId)) {
-        return false;
-    }
-    return kind == InteractionTriggerKind::interact || itemId == wildcard
-           || itemId == event.itemId;
+    if (kind != event.kind) return false;
+    return std::ranges::all_of(descriptor().args.view(), [&](const ArgType type) {
+        return argument(type) == wildcard || argument(type) == event.argument(type);
+    });
 }
 
 int InteractionTrigger::wildcardLevel() const noexcept {
-    const bool anyObject = objectId == wildcard;
-    if (kind == InteractionTriggerKind::interact) return anyObject ? 1 : 0;
-    const bool anyItem = itemId == wildcard;
-    if (anyObject && anyItem) return 3; // [use_item * *]
-    if (anyObject) return 2;            // [use_item item *]
-    return anyItem ? 1 : 0;             // [use_item * obj] or exact
+    // One bit per argument, the first one the lightest: `use_item * obj` = 1, `item *` = 2.
+    int level = 0;
+    int weight = 1;
+    for (const ArgType type : descriptor().args.view()) {
+        if (argument(type) == wildcard) level += weight;
+        weight *= 2;
+    }
+    return level;
+}
+
+std::string InteractionTrigger::validationError(const Room* room) const {
+    const TriggerDescriptor& entry = descriptor();
+    for (const ArgType type : {ArgType::objectId, ArgType::itemId}) {
+        const std::string& value = argument(type);
+        const std::string name(triggerArgumentName(type));
+        if (!entry.args.contains(type)) {
+            if (value.empty()) continue;
+            return "Gatilho " + std::string(entry.keyword) + " nao aceita " + name;
+        }
+        if (value != wildcard && !validIdentifier(value)) {
+            return "Identificador de " + name + " invalido no gatilho";
+        }
+    }
+    if (room && entry.args.contains(ArgType::objectId) && objectId != wildcard
+        && !room->findObject(objectId)) {
+        return "Objeto desconhecido na sala: " + objectId;
+    }
+    return {};
 }
 
 InteractionCondition InteractionCondition::make(const std::string_view keyword,
@@ -87,20 +112,7 @@ std::string InteractionEffect::validationError(const Room* room) const {
 }
 
 std::string InteractionRule::validationError(const Room* room) const {
-    const bool anyObject = trigger.objectId == InteractionTrigger::wildcard;
-    if (!anyObject && !validIdentifier(trigger.objectId)) {
-        return "Identificador de objeto invalido no gatilho";
-    }
-    if (trigger.kind == InteractionTriggerKind::useItem && trigger.itemId != InteractionTrigger::wildcard
-        && !validIdentifier(trigger.itemId)) {
-        return "Identificador de item invalido no gatilho";
-    }
-    if (trigger.kind == InteractionTriggerKind::interact && !trigger.itemId.empty()) {
-        return "Gatilho interact nao aceita item";
-    }
-    if (room && !anyObject && !room->findObject(trigger.objectId)) {
-        return "Objeto desconhecido na sala: " + trigger.objectId;
-    }
+    if (std::string error = trigger.validationError(room); !error.empty()) return error;
     for (const InteractionCondition& condition : conditions) {
         if (std::string error = condition.validationError(room); !error.empty()) return error;
     }

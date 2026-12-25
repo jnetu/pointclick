@@ -58,31 +58,27 @@ InteractionLoadResult InteractionFiles::parse(const std::string_view content, co
             header.imbue(std::locale::classic());
             std::string triggerVerb;
             header >> triggerVerb;
-            InteractionTrigger trigger;
-            if (triggerVerb == "interact") {
-                if (!(header >> trigger.objectId) || !finished(header)) {
-                    return failAt(lineNumber, "Use [interact <objeto>]");
-                }
-                trigger.kind = InteractionTriggerKind::interact;
-            } else if (triggerVerb == "use_item") {
-                if (!(header >> trigger.itemId >> trigger.objectId) || !finished(header)) {
-                    return failAt(lineNumber, "Use [use_item <item> <objeto>]");
-                }
-                trigger.kind = InteractionTriggerKind::useItem;
-                if (trigger.itemId != InteractionTrigger::wildcard
-                    && !validIdentifier(trigger.itemId)) {
-                    return failAt(lineNumber, "Identificador de item invalido: " + trigger.itemId);
-                }
-            } else {
+            const TriggerDescriptor* descriptor = findTrigger(triggerVerb);
+            if (!descriptor) {
                 return failAt(lineNumber, "Gatilho desconhecido: " + triggerVerb);
             }
-
-            const bool anyObject = trigger.objectId == InteractionTrigger::wildcard;
-            if (!anyObject && !validIdentifier(trigger.objectId)) {
-                return failAt(lineNumber, "Identificador de objeto invalido: " + trigger.objectId);
+            InteractionTrigger trigger;
+            trigger.kind = descriptor->kind;
+            const auto types = descriptor->args.view();
+            for (const ArgType type : types) header >> trigger.argument(type);
+            if (!header || !finished(header)) {
+                return failAt(lineNumber, "Use " + triggerUsage(*descriptor));
             }
-            if (room && !anyObject && !room->findObject(trigger.objectId)) {
-                return failAt(lineNumber, "Objeto desconhecido na sala: " + trigger.objectId);
+            for (const ArgType type : types) {
+                const std::string& value = trigger.argument(type);
+                if (value != InteractionTrigger::wildcard && !validIdentifier(value)) {
+                    return failAt(lineNumber, "Identificador de "
+                                                      + std::string(triggerArgumentName(type))
+                                                      + " invalido: " + value);
+                }
+            }
+            if (const std::string error = trigger.validationError(room); !error.empty()) {
+                return failAt(lineNumber, error);
             }
 
             result.rules.push_back({std::move(trigger), {}, {}});
@@ -92,8 +88,7 @@ InteractionLoadResult InteractionFiles::parse(const std::string_view content, co
         }
 
         if (!currentRule) {
-            return failAt(lineNumber,
-                          "Regra deve comecar com [interact <objeto>] ou [use_item <item> <objeto>]");
+            return failAt(lineNumber, "Regra deve comecar com " + triggerUsages());
         }
 
         std::string statement = line;
@@ -188,11 +183,10 @@ bool InteractionFiles::save(const std::filesystem::path& path,
     for (std::size_t i = 0; i < interactions.rules.size(); ++i) {
         const InteractionRule& rule = interactions.rules[i];
         if (i > 0) out << '\n';
-        if (rule.trigger.kind == InteractionTriggerKind::interact) {
-            out << "[interact " << rule.trigger.objectId << "]\n";
-        } else {
-            out << "[use_item " << rule.trigger.itemId << ' ' << rule.trigger.objectId << "]\n";
-        }
+        const TriggerDescriptor& trigger = rule.trigger.descriptor();
+        out << '[' << trigger.keyword;
+        for (const ArgType type : trigger.args.view()) out << ' ' << rule.trigger.argument(type);
+        out << "]\n";
 
         for (const InteractionCondition& condition : rule.conditions) {
             writeStatement(out, condition.condition->keyword, condition.condition->args,

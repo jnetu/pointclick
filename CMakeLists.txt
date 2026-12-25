@@ -62,6 +62,7 @@ add_library(pointclick_game STATIC
         src/game/ScriptRunner.cpp
         src/game/SessionState.cpp
         src/game/SpriteClip.cpp
+        src/game/TriggerCatalog.cpp
         src/game/RoomParameters.cpp)
 target_compile_features(pointclick_game PUBLIC cxx_std_20)
 target_include_directories(pointclick_game PUBLIC src ${POINTCLICK_SDL3_INCLUDE_DIRS})

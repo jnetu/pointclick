@@ -159,7 +159,7 @@ bool Scene::canResolve(const InteractionTrigger& trigger) const {
     if (!found || !isObjectVisible(*found)) {
         return false;
     }
-    return trigger.kind != InteractionTriggerKind::useItem || session_.hasItem(trigger.itemId);
+    return !trigger.descriptor().args.contains(ArgType::itemId) || session_.hasItem(trigger.itemId);
 }
 
 Scene::Approach Scene::approach(const InteractionTrigger& trigger) {

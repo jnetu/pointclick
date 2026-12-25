@@ -57,6 +57,12 @@ struct ArgSignature {
     [[nodiscard]] constexpr bool accepts(const std::size_t given) const {
         return given >= required && given <= count;
     }
+    [[nodiscard]] constexpr bool contains(const ArgType type) const {
+        for (const ArgType own : view()) {
+            if (own == type) return true;
+        }
+        return false;
+    }
 };
 
 using ActionArgs = std::span<const std::string>;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "game/ActionCatalog.hpp"
+#include "game/TriggerCatalog.hpp"
 
 #include <SDL3/SDL_rect.h>
 
@@ -12,13 +13,9 @@ struct Room;
 struct SceneObject;
 class SessionState;
 
-enum class InteractionTriggerKind {
-    interact,
-    useItem,
-};
-
 // A rule's objectId or itemId may be `wildcard` ("*", never a valid identifier): `[interact *]`,
-// `[use_item * obj]`, `[use_item item *]`, `[use_item * *]`. Events are always concrete.
+// `[use_item * obj]`, `[use_item item *]`, `[use_item * *]`. Events are always concrete. Which
+// of the two IDs a kind has, and in what order, is its entry in game/TriggerCatalog.
 struct InteractionTrigger {
     static constexpr std::string_view wildcard = "*";
 
@@ -28,12 +25,24 @@ struct InteractionTrigger {
 
     [[nodiscard]] static InteractionTrigger interact(std::string objectId);
     [[nodiscard]] static InteractionTrigger useItem(std::string itemId, std::string objectId);
+    [[nodiscard]] static InteractionTrigger look(std::string objectId);
+    [[nodiscard]] const TriggerDescriptor& descriptor() const noexcept {
+        return triggerDescriptor(kind);
+    }
+    // The field that holds a catalog argument: ArgType::objectId or ArgType::itemId.
+    [[nodiscard]] const std::string& argument(ArgType type) const noexcept {
+        return type == ArgType::itemId ? itemId : objectId;
+    }
+    [[nodiscard]] std::string& argument(ArgType type) noexcept {
+        return type == ArgType::itemId ? itemId : objectId;
+    }
     // this = a rule's trigger (wildcards allowed), event = what the player did.
     [[nodiscard]] bool matches(const InteractionTrigger& event) const noexcept;
     // 0 = exact; higher = broader. findMatchingRule tries every rule of a level before the next:
     // exact, then `* obj` (the object's own fallback), then `item *`, then `* *`.
     [[nodiscard]] int wildcardLevel() const noexcept;
-    static constexpr int maxWildcardLevel = 3;
+    static constexpr int maxWildcardLevel = (1 << kMaxTriggerArguments) - 1;
+    [[nodiscard]] std::string validationError(const Room* room) const;
 };
 
 // A condition or effect is one catalog entry (game/ActionCatalog) plus its typed arguments,
